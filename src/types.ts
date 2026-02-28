@@ -1,3 +1,10 @@
+export interface OrderImage {
+  id: string;
+  url: string;
+  image_public_id?: string;
+  createdAt?: string;
+}
+
 export interface Order {
   id: string;
   customer: string;
@@ -10,7 +17,26 @@ export interface Order {
   type: string;
   fee: string;
   date: string;
-  images: string[];
+  images: OrderImage[];
+}
+
+export interface AIAnalysisData {
+  confidence?: number;
+  detectedObjects?: string[];
+  quality?: {
+    clarity?: boolean | string;
+    lighting?: boolean | string;
+    completeness?: boolean | string;
+    [key: string]: boolean | string | undefined;
+  };
+  [key: string]: any;
+}
+
+export interface AIAnalysis {
+  success: boolean;
+  message: string;
+  data?: AIAnalysisData;
+  timestamp?: string;
 }
 
 export const INITIAL_ORDERS: Order[] = [

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Dashboard from './components/Dashboard';
 import OrderDetail from './components/OrderDetail';
 import DispatchList from './components/DispatchList';
@@ -14,22 +14,35 @@ import { LayoutDashboard, Truck, Map as MapIcon, Settings as SettingsIcon } from
 import { Order } from './types';
 import { AnimatePresence, motion } from 'motion/react';
 import { useOrderStore } from './store/useOrderStore';
+import { useAuthStore } from './store/useAuthStore';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentTab, setCurrentTab] = useState<'dashboard' | 'dispatch' | 'map' | 'settings'>('dashboard');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
-  
-  const orders = useOrderStore((state) => state.orders);
-  const selectedOrder = orders.find(o => o.id === selectedOrderId) || null;
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      const { user } = useAuthStore.getState();
+      if (user) {
+        useOrderStore.getState().initializeSocket(user.id);
+      }
+    } else {
+      useOrderStore.getState().cleanupSocket();
+    }
+    
+    return () => {
+      useOrderStore.getState().cleanupSocket();
+    };
+  }, [isAuthenticated]);
 
   if (!isAuthenticated) {
     return <Login onLogin={() => setIsAuthenticated(true)} />;
   }
 
   const renderContent = () => {
-    if (selectedOrder) {
-      return <OrderDetail order={selectedOrder} onBack={() => setSelectedOrderId(null)} />;
+    if (selectedOrderId) {
+      return <OrderDetail orderId={selectedOrderId} onBack={() => setSelectedOrderId(null)} />;
     }
     switch (currentTab) {
       case 'dashboard': return <Dashboard onNavigate={(order) => {
@@ -47,7 +60,7 @@ export default function App() {
       <div className="w-full max-w-md bg-white dark:bg-slate-900 shadow-xl overflow-hidden min-h-screen relative flex flex-col transition-colors duration-300">
         <AnimatePresence mode="wait">
           <motion.div
-            key={selectedOrder ? 'order-detail' : currentTab}
+            key={selectedOrderId ? 'order-detail' : currentTab}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
@@ -59,7 +72,7 @@ export default function App() {
         </AnimatePresence>
         
         {/* Bottom Nav */}
-        {!selectedOrder && (
+        {!selectedOrderId && (
           <nav className="absolute bottom-0 left-0 right-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 pb-safe pt-2 px-6 flex justify-between items-center z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] dark:shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.2)] transition-colors duration-300">
             <button onClick={() => setCurrentTab('dashboard')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentTab === 'dashboard' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
               <LayoutDashboard size={24} />

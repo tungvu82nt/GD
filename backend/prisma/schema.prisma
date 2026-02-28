@@ -1,0 +1,73 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(uuid())
+  name            String
+  phone           String   @unique
+  role            UserRole  @default(DRIVER)
+  password_hash   String
+  current_lat     Float?   @map("current_lat")
+  current_lng     Float?   @map("current_lng")
+  last_location_update DateTime? @map("last_location_update")
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  orders          Order[]
+
+  @@map("users")
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  customer_name  String
+  customer_phone String
+  address        String
+  latitude       Float
+  longitude      Float
+  type           String
+  amount         Decimal     @db.Decimal(10, 2)
+  fee            Decimal     @db.Decimal(10, 2)
+  status         OrderStatus @default(PENDING)
+  driver_id      String?
+  driver         User?       @relation(fields: [driver_id], references: [id])
+  created_at     DateTime    @default(now())
+  updated_at     DateTime    @updatedAt
+
+  images         OrderImage[]
+
+  @@map("orders")
+}
+
+model OrderImage {
+  id           String   @id @default(uuid())
+  order_id      String
+  order         Order     @relation(fields: [order_id], references: [id], onDelete: Cascade)
+  image_url     String
+  image_public_id String? @map("image_public_id")
+  image_analysis String? // AI analysis result from LongCat
+  uploaded_at   DateTime @default(now())
+
+  @@map("order_images")
+}
+
+enum UserRole {
+  DRIVER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { 
-  ArrowLeft, MapPin, User, Phone, X, Camera, Image as ImageIcon, CheckCircle, ChevronRight 
+  ArrowLeft, MapPin, User, Phone, X, Camera, Image as ImageIcon, CheckCircle, ChevronRight, Upload, Loader2 
 } from 'lucide-react';
 import { Order } from '../types';
 import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
@@ -8,6 +8,7 @@ import L from 'leaflet';
 import { motion, useAnimation, useMotionValue, useTransform } from 'framer-motion';
 import { useOrderStore } from '../store/useOrderStore';
 import { compressImage } from '../utils/imageCompression';
+import { uploadImage, validateImageFile } from '../utils/imageUpload';
 import ProofUpload from './ProofUpload';
 
 // Custom icon for mini-map
@@ -110,22 +111,132 @@ function SlideToComplete({ onComplete, isCompleted }: { onComplete: () => void, 
   );
 }
 
-export default function OrderDetail({ order, onBack }: { order: Order, onBack: () => void }) {
-  const { updateOrder, addOrderImage, removeOrderImage } = useOrderStore();
+export default function OrderDetail({ orderId, onBack }: { orderId: string, onBack: () => void }) {
+  const { fetchOrderById, updateOrder, addOrderImage, removeOrderImage } = useOrderStore();
   const [showProofUpload, setShowProofUpload] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [order, setOrder] = useState<Order | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number } | null>(null);
+  const [aiAnalysis, setAiAnalysis] = useState<{ success: boolean; message?: string; data?: any } | null>(null);
 
-  const handleRemoveImage = (index: number) => {
-    removeOrderImage(order.id, index);
+  useEffect(() => {
+    const loadOrder = async () => {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const fetchedOrder = await fetchOrderById(orderId);
+        if (fetchedOrder) {
+          setOrder(fetchedOrder);
+        } else {
+          setError('Không tìm thấy đơn hàng');
+        }
+      } catch (err: any) {
+        setError(err.message || 'Không thể tải thông tin đơn hàng');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadOrder();
+  }, [orderId, fetchOrderById]);
+
+  const handleRemoveImage = async (imageId: string, imageUrl: string) => {
+    if (!order) return;
+    
+    // Xác nhận trước khi xóa
+    const confirmed = window.confirm(
+      `Bạn có chắc chắn muốn xóa ảnh này?\n\nẢnh: ${imageUrl.substring(imageUrl.lastIndexOf('/') + 1).substring(0, 30)}...`
+    );
+    
+    if (!confirmed) return;
+    
+    try {
+      await removeOrderImage(order.id, imageId);
+    } catch (error: any) {
+      console.error('Error removing image:', error);
+      alert(error?.response?.data?.error || 'Không thể xóa ảnh. Vui lòng thử lại.');
+    }
   };
 
-  const handleComplete = () => {
-    if (order.status !== 'Hoàn Thành') {
+  const handleUploadImage = async (file: File) => {
+    // Validate file
+    const validation = validateImageFile(file);
+    if (!validation.valid) {
+      alert(validation.error);
+      return;
+    }
+
+    setIsUploading(true);
+    setUploadProgress({ current: 0, total: 1 });
+    
+    try {
+      // Compress image if needed
+      const compressedFile = await compressImage(file);
+      
+      // Upload image
+      const result = await uploadImage(compressedFile, order?.id);
+      
+      if (result.success && result.imageUrl) {
+        // Add image to order
+        if (order) {
+          addOrderImage(order.id, result.imageUrl);
+        }
+        
+        // Display AI analysis if available
+        if (result.aiAnalysis) {
+          setAiAnalysis(result.aiAnalysis);
+          setTimeout(() => setAiAnalysis(null), 5000); // Hide after 5 seconds
+        }
+      } else {
+        alert(result.error || 'Upload thất bại');
+      }
+    } catch (err: any) {
+      console.error('Upload error:', err);
+      alert('Không thể upload ảnh. Vui lòng thử lại.');
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(null);
+    }
+  };
+
+  const handleComplete = async () => {
+    if (order && order.status !== 'Hoàn Thành') {
       updateOrder({
         ...order,
         status: 'Hoàn Thành'
       });
     }
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-950 items-center justify-center p-4">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Đang tải thông tin đơn hàng...</p>
+      </div>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-950 items-center justify-center p-4">
+        <div className="w-16 h-16 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center mb-4">
+          <X size={32} className="text-red-600 dark:text-red-400" />
+        </div>
+        <p className="text-sm text-red-600 dark:text-red-400 font-medium text-center mb-4">
+          {error || 'Không tìm thấy đơn hàng'}
+        </p>
+        <button
+          onClick={onBack}
+          className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium"
+        >
+          Quay lại
+        </button>
+      </div>
+    );
+  }
 
   if (showProofUpload) {
     return (
@@ -241,6 +352,162 @@ export default function OrderDetail({ order, onBack }: { order: Order, onBack: (
 
           {/* Proof of Delivery */}
           <div>
+            {/* AI Analysis Detailed Display */}
+            {aiAnalysis && (
+              <motion.div 
+                initial={{ opacity: 0, y: -20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -20 }}
+                className={`mb-4 rounded-xl border shadow-lg overflow-hidden ${
+                  aiAnalysis.success 
+                    ? 'bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border-green-200 dark:border-green-800' 
+                    : 'bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20 border-amber-200 dark:border-amber-800'
+                }`}
+              >
+                {/* Header */}
+                <div className={`px-4 py-3 border-b ${
+                  aiAnalysis.success 
+                    ? 'border-green-200 dark:border-green-800 bg-green-100/50 dark:bg-green-900/30' 
+                    : 'border-amber-200 dark:border-amber-800 bg-amber-100/50 dark:bg-amber-900/30'
+                }`}>
+                  <div className="flex items-center gap-3">
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
+                      aiAnalysis.success ? 'bg-green-500' : 'bg-amber-500'
+                    }`}>
+                      <CheckCircle size={16} className="text-white" />
+                    </div>
+                    <div className="flex-1">
+                      <p className={`text-sm font-bold ${
+                        aiAnalysis.success ? 'text-green-800 dark:text-green-400' : 'text-amber-800 dark:text-amber-400'
+                      }`}>
+                        AI Analysis - Phân Tích Đơn Hàng
+                      </p>
+                      <p className={`text-xs ${
+                        aiAnalysis.success ? 'text-green-700 dark:text-green-500' : 'text-amber-700 dark:text-amber-500'
+                      }`}>
+                        {new Date().toLocaleTimeString('vi-VN')}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Content */}
+                <div className="p-4 space-y-3">
+                  {/* Main Message */}
+                  <div className={`p-3 rounded-lg ${
+                    aiAnalysis.success 
+                      ? 'bg-green-100/50 dark:bg-green-900/20' 
+                      : 'bg-amber-100/50 dark:bg-amber-900/20'
+                  }`}>
+                    <p className={`text-sm font-semibold ${
+                      aiAnalysis.success ? 'text-green-800 dark:text-green-400' : 'text-amber-800 dark:text-amber-400'
+                    }`}>
+                      {aiAnalysis.message || 'Đang phân tích...'}
+                    </p>
+                  </div>
+
+                  {/* Detailed Data */}
+                  {aiAnalysis.data && (
+                    <div className="space-y-2">
+                      <p className={`text-xs font-semibold uppercase tracking-wider ${
+                        aiAnalysis.success ? 'text-green-700 dark:text-green-500' : 'text-amber-700 dark:text-amber-500'
+                      }`}>
+                        Chi Tiết Phân Tích:
+                      </p>
+                      
+                      {/* Confidence Score */}
+                      {aiAnalysis.data.confidence && (
+                        <div className="flex items-center gap-3">
+                          <span className="text-xs text-slate-600 dark:text-slate-400 w-24">Độ tin cậy:</span>
+                          <div className="flex-1 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                            <motion.div 
+                              initial={{ width: 0 }}
+                              animate={{ width: `${aiAnalysis.data.confidence}%` }}
+                              transition={{ duration: 0.5, ease: 'easeOut' }}
+                              className={`h-full rounded-full ${
+                                aiAnalysis.data.confidence >= 80 
+                                  ? 'bg-green-500' 
+                                  : aiAnalysis.data.confidence >= 60 
+                                  ? 'bg-yellow-500' 
+                                  : 'bg-red-500'
+                              }`}
+                            />
+                          </div>
+                          <span className="text-xs font-bold text-slate-700 dark:text-slate-300 w-12 text-right">
+                            {aiAnalysis.data.confidence}%
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Detected Objects */}
+                      {aiAnalysis.data.detectedObjects && aiAnalysis.data.detectedObjects.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-2">
+                          {aiAnalysis.data.detectedObjects.map((obj: string, idx: number) => (
+                            <span 
+                              key={idx}
+                              className={`px-2 py-1 rounded-md text-xs font-medium ${
+                                aiAnalysis.success 
+                                  ? 'bg-green-200 dark:bg-green-900/40 text-green-800 dark:text-green-400' 
+                                  : 'bg-amber-200 dark:bg-amber-900/40 text-amber-800 dark:text-amber-400'
+                              }`}
+                            >
+                              {obj}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Quality Metrics */}
+                      {aiAnalysis.data.quality && (
+                        <div className="grid grid-cols-2 gap-2 pt-2">
+                          {Object.entries(aiAnalysis.data.quality).map(([key, value]: [string, any]) => (
+                            <div 
+                              key={key}
+                              className={`p-2 rounded-lg ${
+                                aiAnalysis.success 
+                                  ? 'bg-green-100/50 dark:bg-green-900/20' 
+                                  : 'bg-amber-100/50 dark:bg-amber-900/20'
+                              }`}
+                            >
+                              <p className={`text-xs ${
+                                aiAnalysis.success ? 'text-green-700 dark:text-green-500' : 'text-amber-700 dark:text-amber-500'
+                              }`}>
+                                {key.replace(/([A-Z])/g, ' $1').trim()}
+                              </p>
+                              <p className={`text-sm font-bold mt-1 ${
+                                aiAnalysis.success ? 'text-green-800 dark:text-green-400' : 'text-amber-800 dark:text-amber-400'
+                              }`}>
+                                {typeof value === 'boolean' ? (value ? '✓ Đạt' : '✗ Không đạt') : value}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+
+            {/* Upload Progress */}
+            {isUploading && uploadProgress && (
+              <div className="mb-4 p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
+                <div className="flex items-center gap-3 mb-2">
+                  <Loader2 size={16} className="text-blue-600 dark:text-blue-400 animate-spin" />
+                  <p className="text-sm font-semibold text-blue-800 dark:text-blue-400">
+                    Đang upload ảnh...
+                  </p>
+                </div>
+                <div className="w-full bg-blue-100 dark:bg-blue-900/30 rounded-full h-2 overflow-hidden">
+                  <motion.div 
+                    initial={{ width: 0 }}
+                    animate={{ width: `${(uploadProgress.current / uploadProgress.total) * 100}%` }}
+                    className="h-full bg-blue-600 dark:bg-blue-500"
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">Minh Chứng Giao Hàng</h3>
               <span className="text-xs text-slate-500 dark:text-slate-400">{order.images.length}/5 ảnh</span>
@@ -248,16 +515,19 @@ export default function OrderDetail({ order, onBack }: { order: Order, onBack: (
             <div className="grid grid-cols-3 gap-3">
               {order.images.map((img, idx) => (
                 <div 
-                  key={idx}
+                  key={typeof img === 'string' ? idx : img.id}
                   className="aspect-square relative group rounded-xl overflow-hidden shadow-sm border border-slate-200 dark:border-slate-700"
                   style={{
-                    backgroundImage: `url('${img}')`,
+                    backgroundImage: `url('${typeof img === 'string' ? img : img.url}')`,
                     backgroundSize: 'cover',
                     backgroundPosition: 'center'
                   }}
                 >
                   <div 
-                    onClick={() => handleRemoveImage(idx)}
+                    onClick={() => handleRemoveImage(
+                      typeof img === 'string' ? `img-${idx}` : img.id, 
+                      typeof img === 'string' ? img : img.url
+                    )}
                     className="absolute top-1 right-1 bg-black/50 rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer z-10"
                   >
                     <X size={14} className="text-white" />
@@ -266,15 +536,28 @@ export default function OrderDetail({ order, onBack }: { order: Order, onBack: (
               ))}
               
               {order.images.length < 5 && (
-                <button 
-                  onClick={() => setShowProofUpload(true)}
-                  className="aspect-square rounded-xl border-2 border-dashed border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 flex flex-col items-center justify-center gap-1 transition-colors relative overflow-hidden group"
-                >
+                <label className="aspect-square rounded-xl border-2 border-dashed border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 flex flex-col items-center justify-center gap-1 transition-colors relative overflow-hidden group cursor-pointer">
+                  <input 
+                    type="file" 
+                    accept="image/*" 
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleUploadImage(file);
+                    }}
+                    disabled={isUploading}
+                  />
                   <div className="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center group-hover:scale-110 transition-transform">
-                    <Camera size={16} className="text-blue-600 dark:text-blue-400" />
+                    {isUploading ? (
+                      <Loader2 size={16} className="text-blue-600 dark:text-blue-400 animate-spin" />
+                    ) : (
+                      <Upload size={16} className="text-blue-600 dark:text-blue-400" />
+                    )}
                   </div>
-                  <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400">Thêm ảnh</span>
-                </button>
+                  <span className="text-[10px] font-medium text-blue-600 dark:text-blue-400">
+                    {isUploading ? 'Đang upload...' : 'Thêm ảnh'}
+                  </span>
+                </label>
               )}
             </div>
 

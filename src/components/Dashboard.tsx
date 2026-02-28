@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Truck, Camera, Image as ImageIcon, Map, Filter, Download, 
   ClipboardList, Plus, MapPin, Package, ChevronRight 
@@ -6,6 +6,7 @@ import {
 import { Order } from '../types';
 import { motion } from 'framer-motion';
 import { useOrderStore } from '../store/useOrderStore';
+import { useAuthStore } from '../store/useAuthStore';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -23,9 +24,21 @@ const itemVariants = {
 };
 
 export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (order: Order | null) => void, onNavigateMap: () => void }) {
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   
+  const { fetchOrders } = useOrderStore();
+  const { isAuthenticated } = useAuthStore();
   const orders = useOrderStore((state) => state.orders);
+  const isLoading = useOrderStore((state) => state.isLoading);
+  const error = useOrderStore((state) => state.error);
+  
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchOrders();
+    }
+  }, [isAuthenticated, fetchOrders]);
+  
   const pendingOrders = orders.filter(o => o.status !== 'Hoàn Thành');
   const completedOrders = orders.filter(o => o.status === 'Hoàn Thành');
   const totalOrders = orders.length;
@@ -155,7 +168,10 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Các đơn hàng cần xử lý hôm nay.</p>
                 </div>
                 <button 
-                  onClick={() => onNavigate(null)}
+                  onClick={() => {
+                    setSelectedOrder(null);
+                    onNavigate(null);
+                  }}
                   className="text-blue-600 dark:text-blue-400 text-sm font-semibold flex items-center gap-1 hover:text-blue-700 dark:hover:text-blue-300"
                 >
                   Xem tất cả <ChevronRight size={16} />
@@ -163,37 +179,54 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
               </div>
             </div>
             <div className="bg-white dark:bg-slate-900 rounded-b-2xl shadow-sm p-4 space-y-3 transition-colors duration-300">
-              {pendingOrders.slice(0, 2).map(order => (
-                <div 
-                  key={order.id}
-                  onClick={() => onNavigate(order)}
-                  className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 border border-slate-100 dark:border-slate-700 cursor-pointer hover:border-blue-300 dark:hover:border-blue-500 transition-colors group"
-                >
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="font-bold text-slate-900 dark:text-white">{order.id}</span>
-                    <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide ${
-                      order.status === 'Đang Giao' ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400'
-                    }`}>
-                      {order.status}
-                    </span>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <MapPin size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
-                      <span className="text-sm text-slate-600 dark:text-slate-300 line-clamp-1">{order.address}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Package size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
-                      <span className="text-sm text-slate-600 dark:text-slate-300">{order.customer}</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {pendingOrders.length === 0 && (
+              {isLoading ? (
                 <div className="text-center py-6">
-                  <ClipboardList size={32} className="mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-                  <p className="text-sm text-slate-500 dark:text-slate-400">Không có đơn hàng nào đang chờ.</p>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">Đang tải đơn hàng...</p>
                 </div>
+              ) : error ? (
+                <div className="text-center py-6">
+                  <ClipboardList size={32} className="mx-auto text-red-300 dark:text-red-600 mb-2" />
+                  <p className="text-sm text-red-500 dark:text-red-400">{error}</p>
+                </div>
+              ) : (
+                <>
+                  {pendingOrders.slice(0, 2).map(order => (
+                    <div 
+                      key={order.id}
+                      onClick={() => {
+                        setSelectedOrder(order);
+                        onNavigate(order);
+                      }}
+                      className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 border border-slate-100 dark:border-slate-700 cursor-pointer hover:border-blue-300 dark:hover:border-blue-500 transition-colors group"
+                    >
+                      <div className="flex justify-between items-start mb-2">
+                        <span className="font-bold text-slate-900 dark:text-white">{order.id}</span>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide ${
+                          order.status === 'Đang Giao' ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400'
+                        }`}>
+                          {order.status}
+                        </span>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <MapPin size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
+                          <span className="text-sm text-slate-600 dark:text-slate-300 line-clamp-1">{order.address}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Package size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
+                          <span className="text-sm text-slate-600 dark:text-slate-300">{order.customer}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {pendingOrders.length === 0 && (
+                    <div className="text-center py-6">
+                      <ClipboardList size={32} className="mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+                      <p className="text-sm text-slate-500 dark:text-slate-400">Không có đơn hàng nào đang chờ.</p>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </motion.div>

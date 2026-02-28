@@ -23,6 +23,7 @@
 - **Leaflet** & **React Leaflet** (Bản đồ)
 - **Zustand** (Quản lý State toàn cục)
 - **idb-keyval** (Lưu trữ IndexedDB)
+- **LongCat AI** (AI integration for image analysis and chat)
 
 ## 📂 Cấu trúc Thư mục
 
@@ -67,6 +68,40 @@
 Để tìm hiểu sâu hơn về kiến trúc và cách thức hoạt động của hệ thống, vui lòng tham khảo thư mục `docs/`:
 - [Tài liệu Frontend](./docs/frontend.md)
 - [Tài liệu Backend (Dự kiến)](./docs/backend.md)
+
+## 🤖 AI Integration (LongCat AI)
+
+Ứng dụng đã tích hợp **LongCat AI** để cung cấp các tính năng AI nâng cao:
+
+### Cấu hình
+1. Tạo file `.env` từ `.env.example`:
+   ```bash
+   cp .env.example .env
+   ```
+2. Cập nhật các biến môi trường trong `.env`:
+   ```
+   VITE_LONG_CAT_API_KEY="your_api_key_here"
+   VITE_LONG_CAT_MODEL="LongCat-Flash-Lite"
+   ```
+
+### Tính năng
+- **Phân tích ảnh tự động**: Sử dụng hàm `analyzeImageWithLongCat()` để phân tích nội dung ảnh minh chứng giao hàng.
+- **Chat AI**: Sử dụng hàm `callLongCatChat()` để giao tiếp với AI.
+- **Text completion**: Sử dụng hàm `completeText()` để hoàn thành văn bản.
+
+### Ví dụ sử dụng
+```typescript
+import { analyzeImageWithLongCat } from './utils/longCatAI';
+
+// Phân tích ảnh base64
+const result = await analyzeImageWithLongCat(imageBase64, "Phân tích ảnh giao hàng này");
+console.log(result.analysis);
+```
+
+### API Endpoints (TODO)
+Cần cập nhật endpoint thực tế trong file `src/utils/longCatAI.ts`:
+- Chat: `https://api.longcat.ai/v1/chat/completions`
+- Vision: `https://api.longcat.ai/v1/vision/analyze`
 
 ## 💡 Ghi chú Phát triển (Phase 2 - Đánh bóng & Nâng cao)
 
