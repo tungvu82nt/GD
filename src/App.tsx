@@ -1,0 +1,85 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import Dashboard from './components/Dashboard';
+import OrderDetail from './components/OrderDetail';
+import DispatchList from './components/DispatchList';
+import MapView from './components/MapView';
+import Settings from './components/Settings';
+import Login from './components/Login';
+import { LayoutDashboard, Truck, Map as MapIcon, Settings as SettingsIcon } from 'lucide-react';
+import { Order } from './types';
+import { AnimatePresence, motion } from 'motion/react';
+import { useOrderStore } from './store/useOrderStore';
+
+export default function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'dispatch' | 'map' | 'settings'>('dashboard');
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  
+  const orders = useOrderStore((state) => state.orders);
+  const selectedOrder = orders.find(o => o.id === selectedOrderId) || null;
+
+  if (!isAuthenticated) {
+    return <Login onLogin={() => setIsAuthenticated(true)} />;
+  }
+
+  const renderContent = () => {
+    if (selectedOrder) {
+      return <OrderDetail order={selectedOrder} onBack={() => setSelectedOrderId(null)} />;
+    }
+    switch (currentTab) {
+      case 'dashboard': return <Dashboard onNavigate={(order) => {
+        if (order) setSelectedOrderId(order.id);
+        else setCurrentTab('dispatch');
+      }} onNavigateMap={() => setCurrentTab('map')} />;
+      case 'dispatch': return <DispatchList onNavigate={(order) => setSelectedOrderId(order.id)} />;
+      case 'map': return <MapView onNavigate={(order) => setSelectedOrderId(order.id)} />;
+      case 'settings': return <Settings onLogout={() => setIsAuthenticated(false)} />;
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 font-sans text-slate-900 dark:text-slate-100 flex justify-center transition-colors duration-300">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 shadow-xl overflow-hidden min-h-screen relative flex flex-col transition-colors duration-300">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={selectedOrder ? 'order-detail' : currentTab}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.2 }}
+            className="flex-1 overflow-hidden flex flex-col h-full"
+          >
+            {renderContent()}
+          </motion.div>
+        </AnimatePresence>
+        
+        {/* Bottom Nav */}
+        {!selectedOrder && (
+          <nav className="absolute bottom-0 left-0 right-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 pb-safe pt-2 px-6 flex justify-between items-center z-50 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] dark:shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.2)] transition-colors duration-300">
+            <button onClick={() => setCurrentTab('dashboard')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentTab === 'dashboard' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+              <LayoutDashboard size={24} />
+              <span className="text-[10px] font-medium">Bảng tin</span>
+            </button>
+            <button onClick={() => setCurrentTab('dispatch')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentTab === 'dispatch' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+              <Truck size={24} />
+              <span className="text-[10px] font-medium">Điều phối</span>
+            </button>
+            <button onClick={() => setCurrentTab('map')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentTab === 'map' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+              <MapIcon size={24} />
+              <span className="text-[10px] font-medium">Bản đồ</span>
+            </button>
+            <button onClick={() => setCurrentTab('settings')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentTab === 'settings' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+              <SettingsIcon size={24} />
+              <span className="text-[10px] font-medium">Cài đặt</span>
+            </button>
+          </nav>
+        )}
+      </div>
+    </div>
+  );
+}
