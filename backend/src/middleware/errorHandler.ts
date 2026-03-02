@@ -1,8 +1,45 @@
 import { Request, Response, NextFunction } from 'express';
+import { MulterError } from 'multer';
 
 export interface AppError extends Error {
   statusCode?: number;
   isOperational?: boolean;
+}
+
+// Custom error handler for multer errors
+export function handleMulterError(
+  error: any,
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  if (error instanceof MulterError) {
+    // Multer specific errors
+    let message = 'Upload error';
+    let statusCode = 400;
+
+    switch (error.code) {
+      case 'LIMIT_FILE_SIZE':
+        message = 'File quá lớn (tối đa 10MB)';
+        break;
+      case 'LIMIT_FILE_COUNT':
+        message = 'Quá nhiều file (tối đa 5 files)';
+        break;
+      case 'LIMIT_UNEXPECTED_FILE':
+        message = 'File không hợp lệ';
+        break;
+      default:
+        message = error.message;
+    }
+
+    return res.status(statusCode).json({
+      error: message,
+      code: error.code
+    });
+  }
+
+  // Pass non-multer errors to next handler
+  next(error);
 }
 
 export function errorHandler(

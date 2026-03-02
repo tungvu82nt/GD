@@ -9,6 +9,8 @@ import { motion } from 'framer-motion';
 import { useOrderStore } from '../store/useOrderStore';
 import { useAuthStore } from '../store/useAuthStore';
 
+import { useNavigate } from 'react-router-dom';
+
 const containerVariants = {
   hidden: { opacity: 0 },
   show: {
@@ -24,7 +26,8 @@ const itemVariants = {
   show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } }
 };
 
-export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (order: Order | null) => void, onNavigateMap: () => void }) {
+export default function Dashboard() {
+  const navigate = useNavigate();
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -41,11 +44,12 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
 
   useEffect(() => {
     if (isAuthenticated) {
-      fetchOrders();
+      fetchOrders({ limit: 500 });
     }
   }, [isAuthenticated, fetchOrders]);
 
-  const pendingOrders = orders.filter(o => o.status !== 'Hoàn Thành');
+  const pendingOrders = orders.filter(o => o.status === 'Chờ Lấy Hàng');
+  const deliveringOrders = orders.filter(o => o.status === 'Đang Giao');
   const completedOrders = orders.filter(o => o.status === 'Hoàn Thành');
   const totalOrders = orders.length;
   const performance = totalOrders === 0 ? 0 : Math.round((completedOrders.length / totalOrders) * 100);
@@ -70,7 +74,7 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
       const formData = new FormData();
       formData.append('image', file);
 
-      const response = await fetch('http://localhost:5000/api/ai-orders/analyze', {
+      const response = await fetch('/api/ai-orders/analyze', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -141,7 +145,7 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
 
       console.log('📤 Sending to backend:', requestBody);
 
-      const response = await fetch('http://localhost:5000/api/ai-orders/create-bulk-orders', {
+      const response = await fetch('/api/ai-orders/create-bulk-orders', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -171,7 +175,7 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-950 pb-20 relative transition-colors duration-300">
+    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-950 relative transition-colors duration-300">
       {/* Toast */}
       {toastMessage && (
         <motion.div
@@ -211,175 +215,182 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 overflow-y-auto">
+      <main className="flex-1 p-4 md:p-8 overflow-y-auto">
         <motion.div
           variants={containerVariants}
           initial="hidden"
           animate="show"
-          className="space-y-4"
+          className="max-w-5xl mx-auto space-y-4 md:space-y-6 lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0"
         >
-          {/* Overview */}
-          <motion.section variants={itemVariants} className="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800 transition-colors duration-300">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Tổng quan Điều phối</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
-              Chào mừng trở lại. Bạn đang có {pendingOrders.length} yêu cầu điều phối đang chờ xử lý hôm nay.
-            </p>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="bg-blue-50 dark:bg-blue-900/20 rounded-xl p-3 flex flex-col items-start">
-                <span className="text-[10px] font-bold text-blue-500 dark:text-blue-400 uppercase tracking-wider mb-1">ĐANG CHỜ</span>
-                <span className="text-2xl font-bold text-blue-700 dark:text-blue-300">{pendingOrders.length}</span>
-              </div>
-              <div className="bg-green-50 dark:bg-green-900/20 rounded-xl p-3 flex flex-col items-start">
-                <span className="text-[10px] font-bold text-green-600 dark:text-green-400 uppercase tracking-wider mb-1">HOÀN THÀNH</span>
-                <span className="text-2xl font-bold text-green-700 dark:text-green-300">{completedOrders.length}</span>
-              </div>
-              <div className="bg-slate-100 dark:bg-slate-800 rounded-xl p-3 flex flex-col items-start">
-                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">HIỆU SUẤT</span>
-                <span className="text-2xl font-bold text-slate-700 dark:text-slate-300">{performance}%</span>
-              </div>
-            </div>
-          </motion.section>
-
-          {/* Upload Proof */}
-          <motion.section variants={itemVariants} className="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800 transition-colors duration-300">
-            <h2 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">TẢI LÊN MINH CHỨNG NHANH</h2>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                disabled={isUploading}
-                className={`bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-colors h-28 border border-blue-100 dark:border-blue-800/50 relative overflow-hidden group ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}
-              >
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={handleQuickUpload}
-                  disabled={isUploading}
-                  className="absolute inset-0 opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
-                />
-                <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform">
-                  {isUploading ? (
-                    <div className="animate-spin rounded-full h-5 w-5 border-2 border-blue-600 border-t-transparent"></div>
-                  ) : (
-                    <Camera size={20} />
-                  )}
-                </div>
-                <span className="font-semibold text-sm">{isUploading ? 'Đang xử lý...' : 'Máy ảnh'}</span>
-              </button>
-              <button
-                disabled={isUploading}
-                className={`bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-colors h-28 border border-slate-100 dark:border-slate-700 relative overflow-hidden group ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}
-              >
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleQuickUpload}
-                  disabled={isUploading}
-                  className="absolute inset-0 opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
-                />
-                <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform">
-                  {isUploading ? (
-                    <div className="animate-spin rounded-full h-5 w-5 border-2 border-slate-600 border-t-transparent"></div>
-                  ) : (
-                    <ImageIcon size={20} />
-                  )}
-                </div>
-                <span className="font-semibold text-sm">{isUploading ? 'Đang xử lý...' : 'Bộ sưu tập'}</span>
-              </button>
-            </div>
-            {isUploading && !showAnalysisModal && (
-              <p className="text-xs text-center text-slate-500 dark:text-slate-400 mt-3">
-                🤖 AI đang phân tích hình ảnh...
+          {/* Left Column for Desktop */}
+          <div className="space-y-4 md:space-y-6">
+            {/* Overview */}
+            <motion.section variants={itemVariants} className="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800 transition-colors duration-300">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-2">Tổng quan Điều phối</h2>
+              <p className="text-sm text-slate-500 dark:text-slate-400 mb-4 leading-relaxed">
+                Chào mừng trở lại. Bạn đang có {pendingOrders.length} yêu cầu điều phối đang chờ xử lý hôm nay.
               </p>
-            )}
-          </motion.section>
-
-          {/* Map */}
-          <motion.section variants={itemVariants} className="bg-sky-900 dark:bg-sky-950 rounded-2xl p-5 shadow-sm text-white relative overflow-hidden transition-colors duration-300">
-            <div className="absolute right-0 bottom-0 opacity-20 transform translate-y-1/4 translate-x-1/4">
-              <svg fill="currentColor" height="120" viewBox="0 0 100 100" width="120">
-                <path d="M50 0 L100 100 L0 100 Z"></path>
-              </svg>
-            </div>
-            <div className="relative z-10">
-              <h2 className="text-lg font-bold mb-1">Bản đồ Thời gian thực</h2>
-              <p className="text-sm text-blue-100 mb-4 opacity-90">Xem vị trí đội xe của bạn trong thời gian thực.</p>
-              <button onClick={onNavigateMap} className="bg-white dark:bg-slate-800 text-sky-900 dark:text-sky-400 font-semibold text-sm px-4 py-2 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors shadow-sm inline-flex items-center gap-2">
-                <span>Xem Bản đồ</span>
-                <Map size={16} />
-              </button>
-            </div>
-          </motion.section>
-
-          {/* Queue */}
-          <motion.div variants={itemVariants} className="pt-2">
-            <div className="bg-white dark:bg-slate-900 rounded-t-2xl p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col gap-3 transition-colors duration-300">
-              <div className="flex justify-between items-end">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">Hàng đợi Điều phối</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Các đơn hàng cần xử lý hôm nay.</p>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-blue-50 dark:bg-blue-900/20 rounded-xl p-3 flex flex-col items-start">
+                  <span className="text-[10px] font-bold text-blue-500 dark:text-blue-400 uppercase tracking-wider mb-1">ĐANG CHỜ</span>
+                  <span className="text-2xl font-bold text-blue-700 dark:text-blue-300">{pendingOrders.length}</span>
                 </div>
+                <div className="bg-green-50 dark:bg-green-900/20 rounded-xl p-3 flex flex-col items-start">
+                  <span className="text-[10px] font-bold text-green-600 dark:text-green-400 uppercase tracking-wider mb-1">HOÀN THÀNH</span>
+                  <span className="text-2xl font-bold text-green-700 dark:text-green-300">{completedOrders.length}</span>
+                </div>
+                <div className="bg-slate-100 dark:bg-slate-800 rounded-xl p-3 flex flex-col items-start">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">HIỆU SUẤT</span>
+                  <span className="text-2xl font-bold text-slate-700 dark:text-slate-300">{performance}%</span>
+                </div>
+              </div>
+            </motion.section>
+
+            {/* Upload Proof */}
+            <motion.section variants={itemVariants} className="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800 transition-colors duration-300">
+              <h2 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">TẢI LÊN MINH CHỨNG NHANH</h2>
+              <div className="grid grid-cols-2 gap-3 md:gap-4">
                 <button
-                  onClick={() => {
-                    setSelectedOrder(null);
-                    onNavigate(null);
-                  }}
-                  className="text-blue-600 dark:text-blue-400 text-sm font-semibold flex items-center gap-1 hover:text-blue-700 dark:hover:text-blue-300"
+                  disabled={isUploading}
+                  className={`bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-colors h-28 border border-blue-100 dark:border-blue-800/50 relative overflow-hidden group ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}
                 >
-                  Xem tất cả <ChevronRight size={16} />
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleQuickUpload}
+                    disabled={isUploading}
+                    className="absolute inset-0 opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
+                  />
+                  <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform">
+                    {isUploading ? (
+                      <div className="animate-spin rounded-full h-5 w-5 border-2 border-blue-600 border-t-transparent"></div>
+                    ) : (
+                      <Camera size={20} />
+                    )}
+                  </div>
+                  <span className="font-semibold text-sm">{isUploading ? 'Đang xử lý...' : 'Máy ảnh'}</span>
+                </button>
+                <button
+                  disabled={isUploading}
+                  className={`bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-colors h-28 border border-slate-100 dark:border-slate-700 relative overflow-hidden group ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleQuickUpload}
+                    disabled={isUploading}
+                    className="absolute inset-0 opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
+                  />
+                  <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform">
+                    {isUploading ? (
+                      <div className="animate-spin rounded-full h-5 w-5 border-2 border-slate-600 border-t-transparent"></div>
+                    ) : (
+                      <ImageIcon size={20} />
+                    )}
+                  </div>
+                  <span className="font-semibold text-sm">{isUploading ? 'Đang xử lý...' : 'Bộ sưu tập'}</span>
                 </button>
               </div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 rounded-b-2xl shadow-sm p-4 space-y-3 transition-colors duration-300">
-              {isLoading ? (
-                <div className="text-center py-6">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">Đang tải đơn hàng...</p>
-                </div>
-              ) : error ? (
-                <div className="text-center py-6">
-                  <ClipboardList size={32} className="mx-auto text-red-300 dark:text-red-600 mb-2" />
-                  <p className="text-sm text-red-500 dark:text-red-400">{error}</p>
-                </div>
-              ) : (
-                <>
-                  {pendingOrders.slice(0, 2).map(order => (
-                    <div
-                      key={order.id}
-                      onClick={() => {
-                        setSelectedOrder(order);
-                        onNavigate(order);
-                      }}
-                      className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 border border-slate-100 dark:border-slate-700 cursor-pointer hover:border-blue-300 dark:hover:border-blue-500 transition-colors group"
-                    >
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="font-bold text-slate-900 dark:text-white">{order.id}</span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide ${order.status === 'Đang Giao' ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400'
-                          }`}>
-                          {order.status}
-                        </span>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                          <MapPin size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
-                          <span className="text-sm text-slate-600 dark:text-slate-300 line-clamp-1">{order.address}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Package size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
-                          <span className="text-sm text-slate-600 dark:text-slate-300">{order.customer}</span>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  {pendingOrders.length === 0 && (
-                    <div className="text-center py-6">
-                      <ClipboardList size={32} className="mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-                      <p className="text-sm text-slate-500 dark:text-slate-400">Không có đơn hàng nào đang chờ.</p>
-                    </div>
-                  )}
-                </>
+              {isUploading && !showAnalysisModal && (
+                <p className="text-xs text-center text-slate-500 dark:text-slate-400 mt-3">
+                  🤖 AI đang phân tích hình ảnh...
+                </p>
               )}
-            </div>
-          </motion.div>
+            </motion.section>
+
+            {/* Map */}
+          </div>
+
+          {/* Right Column for Desktop */}
+          <div className="space-y-4 md:space-y-6">
+            <motion.section variants={itemVariants} className="bg-sky-900 dark:bg-sky-950 rounded-2xl p-5 shadow-sm text-white relative overflow-hidden transition-colors duration-300">
+              <div className="absolute right-0 bottom-0 opacity-20 transform translate-y-1/4 translate-x-1/4">
+                <svg fill="currentColor" height="120" viewBox="0 0 100 100" width="120">
+                  <path d="M50 0 L100 100 L0 100 Z"></path>
+                </svg>
+              </div>
+              <div className="relative z-10">
+                <h2 className="text-lg font-bold mb-1">Bản đồ Thời gian thực</h2>
+                <p className="text-sm text-blue-100 mb-4 opacity-90">Xem vị trí đội xe của bạn trong thời gian thực.</p>
+                <button onClick={() => navigate('/map')} className="bg-white dark:bg-slate-800 text-sky-900 dark:text-sky-400 font-semibold text-sm px-4 py-2 rounded-lg hover:bg-blue-50 dark:hover:bg-slate-700 transition-colors shadow-sm inline-flex items-center gap-2">
+                  <span>Xem Bản đồ</span>
+                  <Map size={16} />
+                </button>
+              </div>
+            </motion.section>
+
+            {/* Queue */}
+            <motion.div variants={itemVariants} className="pt-2">
+              <div className="bg-white dark:bg-slate-900 rounded-t-2xl p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col gap-3 transition-colors duration-300">
+                <div className="flex justify-between items-end">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 dark:text-white">Hàng đợi Điều phối</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Các đơn hàng cần xử lý hôm nay.</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setSelectedOrder(null);
+                      navigate('/dispatch');
+                    }}
+                    className="text-blue-600 dark:text-blue-400 text-sm font-semibold flex items-center gap-1 hover:text-blue-700 dark:hover:text-blue-300"
+                  >
+                    Xem tất cả <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+              <div className="bg-white dark:bg-slate-900 rounded-b-2xl shadow-sm p-4 space-y-3 transition-colors duration-300">
+                {isLoading ? (
+                  <div className="text-center py-6">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">Đang tải đơn hàng...</p>
+                  </div>
+                ) : error ? (
+                  <div className="text-center py-6">
+                    <ClipboardList size={32} className="mx-auto text-red-300 dark:text-red-600 mb-2" />
+                    <p className="text-sm text-red-500 dark:text-red-400">{error}</p>
+                  </div>
+                ) : (
+                  <>
+                    {pendingOrders.slice(0, 2).map(order => (
+                      <div
+                        key={order.id}
+                        onClick={() => {
+                          setSelectedOrder(order);
+                          navigate(`/order/${order.id}`);
+                        }}
+                        className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 border border-slate-100 dark:border-slate-700 cursor-pointer hover:border-blue-300 dark:hover:border-blue-500 transition-colors group"
+                      >
+                        <div className="flex justify-between items-start mb-2">
+                          <span className="font-bold text-slate-900 dark:text-white">{order.id}</span>
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide ${order.status === 'Đang Giao' ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400'
+                            }`}>
+                            {order.status}
+                          </span>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <MapPin size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
+                            <span className="text-sm text-slate-600 dark:text-slate-300 line-clamp-1">{order.address}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Package size={14} className="text-slate-400 dark:text-slate-500 shrink-0" />
+                            <span className="text-sm text-slate-600 dark:text-slate-300">{order.customer}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    {pendingOrders.length === 0 && (
+                      <div className="text-center py-6">
+                        <ClipboardList size={32} className="mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+                        <p className="text-sm text-slate-500 dark:text-slate-400">Không có đơn hàng nào đang chờ.</p>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </motion.div>
+          </div>
         </motion.div>
       </main>
 

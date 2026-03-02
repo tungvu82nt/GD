@@ -17,20 +17,30 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
     setError('');
 
     try {
-      // Gửi cả username lẫn phone để backend có thể tìm theo cả hai
+      // Gửi phone hoặc username tùy theo input
       const isPhone = /^[0-9]{9,15}$/.test(username.trim());
       const credentials = isPhone
         ? { phone: username.trim(), password }
         : { username: username.trim(), password };
 
+      console.log('[Login] Sending:', JSON.stringify(credentials));
       const response = await authAPI.login(credentials);
+      console.log('[Login] Response:', JSON.stringify(response));
 
-      if (response.success && response.data) {
-        login(response.data.user, response.data.token);
+      // Extract token + user (hỗ trợ cả hai cấu trúc response)
+      const token = response.data?.token || (response as any).token;
+      const user = response.data?.user || (response as any).user;
+
+      if (token && user) {
+        login(user, token);
         onLogin();
+      } else {
+        setError('Phản hồi server không hợp lệ. Thử lại.');
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Đăng nhập thất bại. Vui lòng thử lại.');
+      console.error('[Login] Error:', err);
+      const msg = err.response?.data?.message || err.message || 'Đăng nhập thất bại. Vui lòng thử lại.';
+      setError(`❌ ${msg}`);
     } finally {
       setIsLoading(false);
     }
@@ -104,6 +114,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
+                  data-testid="password-toggle"
                 >
                   {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                 </button>
@@ -152,6 +163,11 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
             <p className="text-slate-600 dark:text-slate-400 text-sm">
               Chưa có tài khoản? <a className="text-blue-600 dark:text-blue-400 font-bold hover:underline" href="#">Đăng ký ngay</a>
             </p>
+          </div>
+
+          {/* Debug info - show in dev */}
+          <div className="mt-4 p-2 bg-slate-50 dark:bg-slate-800 rounded text-[10px] text-slate-400 text-center">
+            Admin: 0123456789 / admin123 · Driver: 0987654321 / password123
           </div>
         </div>
       </div>

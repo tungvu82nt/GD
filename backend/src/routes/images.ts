@@ -8,15 +8,16 @@ import {
 import { authenticate } from '@/middleware/auth';
 import { uploadSingle, uploadMultiple } from '@/middleware/upload';
 import { orderIdValidation } from '@/utils/validation';
+import { uploadLimiter } from '@/middleware/rateLimiter';
 
 const router = express.Router();
 
 // All routes are protected
 router.use(authenticate);
 
-// Upload routes
-router.post('/:id/images', orderIdValidation, uploadSingle, uploadImage);
-router.post('/:id/images/multiple', orderIdValidation, uploadMultiple, uploadMultipleImages);
+// Upload routes with rate limiting - AI analysis removed, using aiOrderController instead
+router.post('/:id/images', uploadLimiter, orderIdValidation, uploadSingle, uploadImage);
+router.post('/:id/images/multiple', uploadLimiter, orderIdValidation, uploadMultiple, uploadMultipleImages);
 
 // Image management routes
 router.get('/:id/images', orderIdValidation, getOrderImages);

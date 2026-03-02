@@ -1,6 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 
-const SOCKET_URL = import.meta.env.VITE_API_URL || '';
+const SOCKET_URL = (import.meta as any).env?.VITE_API_URL || '';
 
 // Socket instance
 let socket: Socket | null = null;
@@ -30,6 +30,9 @@ export const initSocket = (): Socket => {
     reconnectionDelayMax: 5000,
     reconnectionAttempts: MAX_RECONNECT_ATTEMPTS,
     transports: ['websocket', 'polling'], // Ưu tiên websocket
+    extraHeaders: {
+      'ngrok-skip-browser-warning': 'true', // Bypass ngrok interstitial for mobile devices
+    },
   });
 
   // Setup event listeners

@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import jwt from 'jsonwebtoken';
+import jwt, { SignOptions } from 'jsonwebtoken';
 import { AuthenticatedUser } from '@/types';
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -10,20 +10,22 @@ if (!JWT_SECRET) {
 }
 
 export function generateToken(user: AuthenticatedUser): string {
-  return jwt.sign(
-    {
-      id: user.id,
-      phone: user.phone,
-      role: user.role,
-    },
-    JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN }
-  );
+  const payload = {
+    id: user.id,
+    phone: user.phone,
+    role: user.role,
+  };
+  
+  const options: SignOptions = {
+    expiresIn: '7d' as const
+  };
+  
+  return jwt.sign(payload, JWT_SECRET as string, options);
 }
 
 export function verifyToken(token: string): any {
   try {
-    return jwt.verify(token, JWT_SECRET);
+    return jwt.verify(token, JWT_SECRET as string);
   } catch (error) {
     return null;
   }

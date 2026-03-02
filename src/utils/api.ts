@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/useAuthStore';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '';
+const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || '';
 
 // Tạo axios instance với cấu hình mặc định
 const apiClient = axios.create({
@@ -17,6 +17,8 @@ apiClient.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Bypass ngrok browser warning page for mobile/external devices
+  config.headers['ngrok-skip-browser-warning'] = 'true';
   return config;
 });
 
@@ -24,10 +26,11 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // Token hết hạn, xóa token và redirect về login
+    // Chỉ xử lý 401 nếu KHÔNG phải request login (tránh vòng lặp)
+    const isLoginRequest = error.config?.url?.includes('/auth/login');
+    if (error.response?.status === 401 && !isLoginRequest) {
+      // Token hết hạn - chỉ clear state, để React tự redirect qua state
       useAuthStore.getState().logout();
-      window.location.href = '/login';
     }
     return Promise.reject(error);
   }
@@ -43,6 +46,8 @@ export interface LoginCredentials {
 
 // Helper function to map backend order to frontend format
 const mapOrderFromBackend = (backendOrder: any): Order => {
+  // Debug mapOrderFromBackend 
+  console.log('[DEBUG] backendOrder received in mapOrderFromBackend:', backendOrder);
   // Map backend status to frontend display status
   let displayStatus: 'Chờ Lấy Hàng' | 'Đang Giao' | 'Hoàn Thành' = 'Chờ Lấy Hàng';
   if (backendOrder.status === 'IN_PROGRESS' || backendOrder.status === 'PICKING_UP' || backendOrder.status === 'DELIVERING' || backendOrder.status === 'ACCEPTED') {
@@ -157,6 +162,16 @@ export const authAPI = {
     return response.data;
   },
 
+  updateProfile: async (data: { name: string; phone: string }): Promise<ApiResponse<{ user: User }>> => {
+    const response = await apiClient.put('/api/auth/profile', data);
+    return response.data;
+  },
+
+  changePassword: async (data: any): Promise<ApiResponse<void>> => {
+    const response = await apiClient.put('/api/auth/change-password', data);
+    return response.data;
+  },
+
   logout: () => {
     localStorage.removeItem('auth_token');
     localStorage.removeItem('user_info');
@@ -185,25 +200,31 @@ export const ordersAPI = {
 
   getOrderById: async (id: string): Promise<ApiResponse<Order>> => {
     const response = await apiClient.get(`/api/orders/${id}`);
+    console.log('[DEBUG] getOrderById RAW Axios response:', response);
+    console.log('[DEBUG] response.data:', response.data);
+    const orderData = response.data.data?.order || response.data.data;
+    console.log('[DEBUG] getOrderById orderData:', orderData);
     return {
       ...response.data,
-      data: mapOrderFromBackend(response.data.data),
+      data: mapOrderFromBackend(orderData),
     };
   },
 
   createOrder: async (data: Partial<Order>): Promise<ApiResponse<Order>> => {
     const response = await apiClient.post('/api/orders', data);
+    const orderData = response.data.data?.order || response.data.data;
     return {
       ...response.data,
-      data: mapOrderFromBackend(response.data.data),
+      data: mapOrderFromBackend(orderData),
     };
   },
 
-  updateOrderStatus: async (id: string, status: Order['status']): Promise<ApiResponse<Order>> => {
-    const response = await apiClient.patch(`/api/orders/${id}/status`, { status });
+  updateOrderStatus: async (id: string, data: { status: Order['status']; proofOfDelivery?: string[] }): Promise<ApiResponse<Order>> => {
+    const response = await apiClient.patch(`/api/orders/${id}/status`, data);
+    const orderData = response.data.data?.order || response.data.data;
     return {
       ...response.data,
-      data: mapOrderFromBackend(response.data.data),
+      data: mapOrderFromBackend(orderData),
     };
   },
 
@@ -214,9 +235,10 @@ export const ordersAPI = {
 
   assignDriver: async (orderId: string, driverId: string): Promise<ApiResponse<Order>> => {
     const response = await apiClient.patch(`/api/orders/${orderId}/assign`, { driverId });
+    const orderData = response.data.data?.order || response.data.data;
     return {
       ...response.data,
-      data: mapOrderFromBackend(response.data.data),
+      data: mapOrderFromBackend(orderData),
     };
   },
 };
@@ -248,6 +270,62 @@ export const imageAPI = {
   getOrderImages: async (orderId: string): Promise<ApiResponse<{ images: Array<{ id: string; url: string; image_public_id?: string }> }>> => {
     const response = await apiClient.get(`/api/orders/${orderId}/images`);
     return response.data;
+  },
+};
+
+// AI Order API
+export interface ExtractedOrderData {
+  orderItems: Array<{
+    productName: string;
+    quantity: number;
+    price: number;
+    subtotal: number;
+  }>;
+  totalAmount: number;
+  shippingFee: number;
+  totalPayment: number;
+  customerInfo: {
+    name: string;
+    phone: string;
+    address: string;
+  };
+  notes?: string;
+}
+
+export interface AIOrderExtractionResult {
+  rawText: string;
+  extractedText: string;
+  orderData: ExtractedOrderData;
+}
+
+export const aiOrderAPI = {
+  extractFromImage: async (file: File): Promise<ApiResponse<AIOrderExtractionResult>> => {
+    const formData = new FormData();
+    formData.append('image', file);
+
+    const response = await apiClient.post('/api/ai-order/extract-from-image', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return response.data;
+  },
+
+  createOrderFromExtraction: async (extractionData: AIOrderExtractionResult): Promise<ApiResponse<Order>> => {
+    const response = await apiClient.post('/api/orders', {
+      customer_name: extractionData.orderData.customerInfo.name,
+      customer_phone: extractionData.orderData.customerInfo.phone,
+      delivery_address: extractionData.orderData.customerInfo.address,
+      total_amount: extractionData.orderData.totalAmount,
+      delivery_fee: extractionData.orderData.shippingFee,
+      note: extractionData.orderData.notes,
+      order_items: extractionData.orderData.orderItems,
+    });
+    const orderData = response.data.data?.order || response.data.data;
+    return {
+      ...response.data,
+      data: mapOrderFromBackend(orderData),
+    };
   },
 };
 

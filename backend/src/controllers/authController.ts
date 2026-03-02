@@ -31,7 +31,7 @@ export const login = async (req: Request, res: Response) => {
       });
     } else if (email) {
       user = await prisma.user.findUnique({
-        where: { email: email.toLowerCase() }
+        where: { phone: email.toLowerCase() }
       });
     }
 
@@ -148,7 +148,7 @@ export const register = async (req: Request, res: Response) => {
       where: {
         OR: [
           { phone },
-          username ? { username } : undefined
+          username ? { username } : { id: '' }
         ]
       }
     });
@@ -204,5 +204,73 @@ export const register = async (req: Request, res: Response) => {
       error: 'Internal server error',
       message: 'An error occurred during registration'
     });
+  }
+};
+
+export const updateProfile = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    const { name, phone } = req.body;
+
+    // Check if phone belongs to another user
+    if (phone) {
+      const existingUser = await prisma.user.findFirst({
+        where: { phone, id: { not: req.user.id } }
+      });
+      if (existingUser) {
+        return res.status(409).json({ error: 'Phone number already in use' });
+      }
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: req.user.id },
+      data: { name, phone },
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        phone: true,
+        role: true,
+      }
+    });
+
+    res.json({ success: true, message: 'Profile updated successfully', data: { user: updatedUser } });
+  } catch (error) {
+    console.error('Update profile error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+};
+
+export const changePassword = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Not authenticated' });
+    }
+
+    const { oldPassword, newPassword } = req.body;
+
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const isPasswordValid = await comparePassword(oldPassword, user.password_hash);
+    if (!isPasswordValid) {
+      return res.status(400).json({ error: 'Incorrect old password' });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await prisma.user.update({
+      where: { id: req.user.id },
+      data: { password_hash: passwordHash }
+    });
+
+    res.json({ success: true, message: 'Password changed successfully' });
+  } catch (error) {
+    console.error('Change password error:', error);
+    res.status(500).json({ error: 'Internal server error' });
   }
 };

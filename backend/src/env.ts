@@ -9,9 +9,19 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string(),
   CLOUDINARY_API_KEY: z.string(),
   CLOUDINARY_API_SECRET: z.string(),
-  LONG_CAT_API_KEY: z.string(),
-  LONG_CAT_MODEL: z.string().default('LongCat-Flash-Lite'),
   FRONTEND_URL: z.string().default('http://localhost:3000'),
+  
+  // Gemini API cho vision tasks va phan tich (free tier)
+  GEMINI_API_KEY: z.string(),
+  GEMINI_MODEL: z.string().default('gemini-1.5-flash'),
+  GEMINI_API_VERSION: z.string().default('v1'),
+  
+  // Alibaba Cloud Coding Plan AI (8 models)
+  CODING_PLAN_API_KEY: z.string(),
+  CODING_PLAN_MODEL: z.string().default('qwen3.5-plus'),
+  
+  // AI Provider Selection
+  AI_PROVIDER: z.string().default('gemini'),
 });
 
 export const env = envSchema.parse(process.env);

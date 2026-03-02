@@ -3,22 +3,27 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import morgan from 'morgan';
-import rateLimit from 'express-rate-limit';
+import { generalLimiter } from '@/middleware/rateLimiter';
 import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
+import { startDbKeepAlive } from '@/config/database';
 
 import { errorHandler, notFoundHandler } from '@/middleware/errorHandler';
 import authRoutes from '@/routes/auth';
 import orderRoutes from '@/routes/orders';
 import imageRoutes from '@/routes/images';
-import aiOrderRoutes from '@/routes/ai-orders';
+import aiOrderRoutes from '@/routes/aiOrders';
 
 // Load environment variables
 dotenv.config();
 
 const app = express();
 const server = createServer(app);
+
+// Trust proxy: needed when behind Vite proxy / reverse proxy
+// This ensures express sees real client IP from X-Forwarded-For
+app.set('trust proxy', 1);
 const io = new SocketIOServer(server, {
   cors: {
     origin: true,
@@ -27,15 +32,7 @@ const io = new SocketIOServer(server, {
   },
 });
 
-// Rate limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per windowMs
-  message: {
-    error: 'Too many requests',
-    message: 'Rate limit exceeded. Please try again later.',
-  },
-});
+
 
 // Middleware
 app.use(helmet({
@@ -54,15 +51,49 @@ app.use(compression());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
 app.use(cors({
-  origin: true, // Allow any origin, useful for ngrok tunnels in dev
+  origin: (origin, callback) => {
+    // In development, allow all origins for easy testing (LAN, ngrok, etc.)
+    if (process.env.NODE_ENV !== 'production') {
+      return callback(null, true);
+    }
+
+    // PRODUCTION: strict whitelist
+    // Allow requests with no origin (mobile apps, curl, Postman)
+    if (!origin) return callback(null, true);
+
+    // Allow localhost and 127.0.0.1
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return callback(null, true);
+    }
+
+    // Allow ngrok tunnels (*.ngrok-free.dev, *.ngrok.io, *.ngrok.app)
+    if (/^https?:\/\/[a-z0-9-]+\.ngrok(-free\.dev|\.io|\.app)$/.test(origin)) {
+      return callback(null, true);
+    }
+
+    // Allow LAN IPs: 192.168.x.x, 10.x.x.x, 172.16-31.x.x
+    if (/^https?:\/\/(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/.test(origin)) {
+      return callback(null, true);
+    }
+
+    // Allow configured FRONTEND_URL
+    const allowedUrl = process.env.FRONTEND_URL;
+    if (allowedUrl && origin === allowedUrl) {
+      return callback(null, true);
+    }
+
+    console.warn(`[CORS] Blocked origin: ${origin}`);
+    callback(new Error(`CORS: Origin ${origin} not allowed`));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-requested-with'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-requested-with', 'ngrok-skip-browser-warning'],
+  optionsSuccessStatus: 200,
 }));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-app.use(limiter);
+app.use(generalLimiter);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -78,7 +109,7 @@ app.get('/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api', imageRoutes); // Mount images routes directly to /api for cleaner URLs
-app.use('/api/ai-orders', aiOrderRoutes); // AI-powered order creation from images
+app.use('/api/ai-orders', aiOrderRoutes); // AI Orders: upload & analyze flow
 
 // 404 handler
 app.use(notFoundHandler);
@@ -128,6 +159,8 @@ server.listen(PORT, () => {
   console.log(`📊 Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`🔗 CORS enabled for: ${process.env.FRONTEND_URL || 'http://localhost:3000'}`);
   console.log(`🏥 Health check: http://localhost:${PORT}/health`);
+  // Bắt đầu keep-alive ping để tránh Neon PostgreSQL auto-suspend
+  startDbKeepAlive();
 });
 
 // Graceful shutdown

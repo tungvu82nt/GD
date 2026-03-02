@@ -5,7 +5,7 @@
 
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_URL = (import.meta as any).env?.VITE_API_URL || '';
 
 /**
  * Kết quả upload ảnh
@@ -26,7 +26,7 @@ export const uploadImage = async (file: File, orderId?: string): Promise<UploadR
   try {
     // Đọc file và chuyển sang base64
     const base64 = await fileToBase64(file);
-    
+
     // Gọi API upload
     const response = await axios.post(
       `${API_URL}/api/upload`,
@@ -66,12 +66,12 @@ export const uploadMultipleImages = async (
   orderId?: string
 ): Promise<UploadResult[]> => {
   const results: UploadResult[] = [];
-  
+
   for (const file of files) {
     const result = await uploadImage(file, orderId);
     results.push(result);
   }
-  
+
   return results;
 };
 
@@ -111,11 +111,11 @@ export const compressImage = async (
 
   try {
     const bitmap = await createImageBitmap(file);
-    
+
     // Tính toán kích thước mới
     let width = bitmap.width;
     let height = bitmap.height;
-    
+
     if (width > height) {
       if (width > maxWidth) {
         height = (height * maxWidth) / width;
@@ -127,19 +127,19 @@ export const compressImage = async (
         height = maxHeight;
       }
     }
-    
+
     // Tạo canvas để resize
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    
+
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       return file;
     }
-    
+
     ctx.drawImage(bitmap, 0, 0, width, height);
-    
+
     // Chuyển canvas sang blob
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
@@ -151,7 +151,7 @@ export const compressImage = async (
         quality
       );
     });
-    
+
     // Tạo file mới từ blob
     return new File([blob], file.name, {
       type: 'image/jpeg',
@@ -177,7 +177,7 @@ export const validateImageFile = (file: File): { valid: boolean; error?: string 
       error: 'Chỉ chấp nhận file JPG, PNG hoặc WebP',
     };
   }
-  
+
   // Kiểm tra kích thước (tối đa 10MB)
   if (file.size > 10 * 1024 * 1024) {
     return {
@@ -185,6 +185,6 @@ export const validateImageFile = (file: File): { valid: boolean; error?: string 
       error: 'Kích thước file không được vượt quá 10MB',
     };
   }
-  
+
   return { valid: true };
 };

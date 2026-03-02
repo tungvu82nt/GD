@@ -3,7 +3,6 @@ import { validationResult } from 'express-validator';
 import { AuthRequest } from '@/types';
 import { createAppError } from '@/middleware/errorHandler';
 import prisma from '@/config/database';
-import { analyzeImageWithLongCat, generateDeliverySummary } from '@/utils/longCatAI';
 
 export const getOrders = async (req: AuthRequest, res: Response) => {
   try {
@@ -14,12 +13,12 @@ export const getOrders = async (req: AuthRequest, res: Response) => {
 
     // Build where clause
     let whereClause: any = {};
-    
+
     // If user is driver, only show their assigned orders
     if (req.user?.role === 'DRIVER') {
       whereClause.driver_id = req.user.id;
     }
-    
+
     // Filter by status if provided
     if (status && ['PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'].includes(status.toUpperCase())) {
       whereClause.status = status.toUpperCase();
@@ -181,7 +180,7 @@ export const updateOrderStatus = async (req: AuthRequest, res: Response) => {
 
     // Validate status transitions
     const validTransitions: Record<string, string[]> = {
-      'PENDING': ['IN_PROGRESS', 'CANCELLED'],
+      'PENDING': ['IN_PROGRESS', 'COMPLETED', 'CANCELLED'],
       'IN_PROGRESS': ['COMPLETED', 'CANCELLED'],
       'COMPLETED': [], // Final state
       'CANCELLED': [], // Final state
@@ -200,7 +199,7 @@ export const updateOrderStatus = async (req: AuthRequest, res: Response) => {
     // Update order status
     const updatedOrder = await prisma.order.update({
       where: { id },
-      data: { 
+      data: {
         status,
         updated_at: new Date(),
         // Assign driver if not already assigned and this is a driver
@@ -220,13 +219,13 @@ export const updateOrderStatus = async (req: AuthRequest, res: Response) => {
       }
     });
 
-    // Generate AI summary if order is completed
+    // Generate summary if order is completed
     let aiSummary = null;
     if (status === 'COMPLETED' && order.images.length > 0) {
       try {
-        aiSummary = await generateDeliverySummary(updatedOrder, order.images.map(img => img.image_url));
+        aiSummary = null;
       } catch (aiError) {
-        console.warn('Failed to generate AI summary:', aiError);
+        console.warn('Failed to generate summary:', aiError);
       }
     }
 
