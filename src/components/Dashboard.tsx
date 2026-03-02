@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Truck, Camera, Image as ImageIcon, Map, Filter, Download, 
-  ClipboardList, Plus, MapPin, Package, ChevronRight 
+import {
+  Truck, Camera, Image as ImageIcon, Map, Filter, Download,
+  ClipboardList, Plus, MapPin, Package, ChevronRight,
+  Brain, X, User, Phone, DollarSign, Info, CheckCircle
 } from 'lucide-react';
 import { Order } from '../types';
 import { motion } from 'framer-motion';
@@ -26,28 +27,146 @@ const itemVariants = {
 export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (order: Order | null) => void, onNavigateMap: () => void }) {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  
+  const [isUploading, setIsUploading] = useState(false);
+  const [showAnalysisModal, setShowAnalysisModal] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<any>(null);
+  const [extractedData, setExtractedData] = useState<any[] | null>(null);
+  const [tempImageData, setTempImageData] = useState<any>(null);
+
   const { fetchOrders } = useOrderStore();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, token } = useAuthStore();
   const orders = useOrderStore((state) => state.orders);
   const isLoading = useOrderStore((state) => state.isLoading);
   const error = useOrderStore((state) => state.error);
-  
+
   useEffect(() => {
     if (isAuthenticated) {
       fetchOrders();
     }
   }, [isAuthenticated, fetchOrders]);
-  
+
   const pendingOrders = orders.filter(o => o.status !== 'Hoàn Thành');
   const completedOrders = orders.filter(o => o.status === 'Hoàn Thành');
   const totalOrders = orders.length;
   const performance = totalOrders === 0 ? 0 : Math.round((completedOrders.length / totalOrders) * 100);
 
-  const handleQuickUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      setToastMessage('Đã lưu minh chứng tạm thời. Vui lòng gắn vào đơn hàng cụ thể sau.');
+  const handleQuickUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!e.target.files || e.target.files.length === 0) return;
+
+    // Check authentication first
+    if (!token) {
+      setToastMessage('❌ Vui lòng đăng nhập để sử dụng AI Upload');
       setTimeout(() => setToastMessage(null), 3000);
+      if (e.target) {
+        e.target.value = '';
+      }
+      return;
+    }
+
+    const file = e.target.files[0];
+    setIsUploading(true);
+
+    try {
+      const formData = new FormData();
+      formData.append('image', file);
+
+      const response = await fetch('http://localhost:5000/api/ai-orders/analyze', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const result = await response.json();
+
+      console.log('📩 API response:', result);
+      console.log('✅ response.ok:', response.ok);
+      console.log('📊 result.data:', result.data);
+      console.log('🔍 result.data.extracted_data:', result.data?.extracted_data);
+
+      if (!response.ok) {
+        throw new Error(result.message || 'Upload failed');
+      }
+
+      if (result.data?.extracted_data) {
+        console.log('✅ extracted_data found, showing modal');
+        setAiAnalysis(result.data.ai_analysis);
+        setExtractedData(result.data.extracted_data);
+        setTempImageData({
+          image_url: result.data.image?.url,
+        });
+        setShowAnalysisModal(true);
+      } else {
+        console.log('❌ extracted_data is missing!');
+        setToastMessage('⚠️ Không thể trích xuất thông tin từ ảnh. Vui lòng thử lại.');
+      }
+    } catch (err) {
+      console.error('Upload error:', err);
+      setToastMessage('❌ Lỗi: ' + (err instanceof Error ? err.message : 'Không thể upload'));
+    } finally {
+      setIsUploading(false);
+      setTimeout(() => setToastMessage(null), 4000);
+      if (e.target) {
+        e.target.value = '';
+      }
+    }
+  };
+
+  const handleCreateOrderFromModal = async () => {
+    if (!extractedData || extractedData.length === 0) return;
+
+    console.log('📦 Creating orders with extractedData:', extractedData);
+
+    setIsUploading(true);
+
+    try {
+      const ordersPayload = extractedData.map((data: any) => ({
+        customer_name: data.customer_name || 'Khách hàng',
+        customer_phone: data.customer_phone || '0900000000',
+        address: data.address || 'Chưa xác định',
+        latitude: data.latitude || 10.8231,
+        longitude: data.longitude || 106.6297,
+        order_type: data.order_type || 'Hỏa Tốc',
+        amount: data.amount || 50000,
+        fee: 30000,
+        note: data.notes || null,
+      }));
+
+      const requestBody = {
+        orders: ordersPayload,
+        image_url: tempImageData?.image_url,
+        image_analysis: aiAnalysis?.analysis,
+      };
+
+      console.log('📤 Sending to backend:', requestBody);
+
+      const response = await fetch('http://localhost:5000/api/ai-orders/create-bulk-orders', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+      const result = await response.json();
+
+      if (result.success) {
+        setToastMessage(`✅ Đã tạo thành công ${result.data.orders.length} đơn hàng!`);
+        await fetchOrders();
+        setShowAnalysisModal(false);
+        setAiAnalysis(null);
+        setExtractedData(null);
+        setTempImageData(null);
+      } else {
+        setToastMessage('⚠️ ' + (result.message || 'Không thể tạo đơn hàng'));
+      }
+    } catch (err) {
+      setToastMessage('❌ Lỗi: ' + (err instanceof Error ? err.message : 'Không thể tạo đơn'));
+    } finally {
+      setIsUploading(false);
+      setTimeout(() => setToastMessage(null), 4000);
     }
   };
 
@@ -55,7 +174,7 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-950 pb-20 relative transition-colors duration-300">
       {/* Toast */}
       {toastMessage && (
-        <motion.div 
+        <motion.div
           initial={{ opacity: 0, y: -20, x: '-50%' }}
           animate={{ opacity: 1, y: 0, x: '-50%' }}
           exit={{ opacity: 0, y: -20, x: '-50%' }}
@@ -78,10 +197,10 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
         <div className="flex flex-col items-end">
           <div className="flex items-center gap-2">
             <div className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wide hidden sm:block">TRẠNG THÁI VẬN HÀNH</div>
-            <img 
-              alt="User Avatar" 
-              className="w-8 h-8 rounded-full border-2 border-slate-100 dark:border-slate-700 object-cover" 
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuAVBsi1SFXUrNZGtU2PPYWAs2N1tL03Nti44TjFlMACclWncub-vcOIyC1U-oWobHuY32-U4wpUOiKcEaNOX4llGzSJO6ARCZFjQgYXR0fFoInVDizCNEb13MwJp7PFunuqfvnSXRbB4PCgh6obQv2zhLMoYO1bIp5QxJTwNm02STcXGba7bZeS4rGkHQ3aCT18V6c_YhwpLb9YaIkYizf9wRfaheuDXrV7We0yR8fgElyiAwITJSzadEGn8owZR3v66ln502dRvfQ" 
+            <img
+              alt="User Avatar"
+              className="w-8 h-8 rounded-full border-2 border-slate-100 dark:border-slate-700 object-cover"
+              src="https://lh3.googleusercontent.com/aida-public/AB6AXuAVBsi1SFXUrNZGtU2PPYWAs2N1tL03Nti44TjFlMACclWncub-vcOIyC1U-oWobHuY32-U4wpUOiKcEaNOX4llGzSJO6ARCZFjQgYXR0fFoInVDizCNEb13MwJp7PFunuqfvnSXRbB4PCgh6obQv2zhLMoYO1bIp5QxJTwNm02STcXGba7bZeS4rGkHQ3aCT18V6c_YhwpLb9YaIkYizf9wRfaheuDXrV7We0yR8fgElyiAwITJSzadEGn8owZR3v66ln502dRvfQ"
             />
           </div>
           <div className="flex items-center gap-1 mt-0.5">
@@ -93,7 +212,7 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
 
       {/* Main Content */}
       <main className="flex-1 p-4 overflow-y-auto">
-        <motion.div 
+        <motion.div
           variants={containerVariants}
           initial="hidden"
           animate="show"
@@ -125,21 +244,53 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
           <motion.section variants={itemVariants} className="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-100 dark:border-slate-800 transition-colors duration-300">
             <h2 className="text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">TẢI LÊN MINH CHỨNG NHANH</h2>
             <div className="grid grid-cols-2 gap-3">
-              <button className="bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-colors h-28 border border-blue-100 dark:border-blue-800/50 relative overflow-hidden group">
-                <input type="file" accept="image/*" capture="environment" onChange={handleQuickUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+              <button
+                disabled={isUploading}
+                className={`bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-colors h-28 border border-blue-100 dark:border-blue-800/50 relative overflow-hidden group ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleQuickUpload}
+                  disabled={isUploading}
+                  className="absolute inset-0 opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
+                />
                 <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-800 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform">
-                  <Camera size={20} />
+                  {isUploading ? (
+                    <div className="animate-spin rounded-full h-5 w-5 border-2 border-blue-600 border-t-transparent"></div>
+                  ) : (
+                    <Camera size={20} />
+                  )}
                 </div>
-                <span className="font-semibold text-sm">Máy ảnh</span>
+                <span className="font-semibold text-sm">{isUploading ? 'Đang xử lý...' : 'Máy ảnh'}</span>
               </button>
-              <button className="bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-colors h-28 border border-slate-100 dark:border-slate-700 relative overflow-hidden group">
-                <input type="file" accept="image/*" onChange={handleQuickUpload} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+              <button
+                disabled={isUploading}
+                className={`bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 p-4 rounded-xl flex flex-col items-center justify-center gap-2 transition-colors h-28 border border-slate-100 dark:border-slate-700 relative overflow-hidden group ${isUploading ? 'opacity-50 cursor-not-allowed' : ''}`}
+              >
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleQuickUpload}
+                  disabled={isUploading}
+                  className="absolute inset-0 opacity-0 cursor-pointer z-10 disabled:cursor-not-allowed"
+                />
                 <div className="w-10 h-10 rounded-full bg-white dark:bg-slate-700 flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform">
-                  <ImageIcon size={20} />
+                  {isUploading ? (
+                    <div className="animate-spin rounded-full h-5 w-5 border-2 border-slate-600 border-t-transparent"></div>
+                  ) : (
+                    <ImageIcon size={20} />
+                  )}
                 </div>
-                <span className="font-semibold text-sm">Bộ sưu tập</span>
+                <span className="font-semibold text-sm">{isUploading ? 'Đang xử lý...' : 'Bộ sưu tập'}</span>
               </button>
             </div>
+            {isUploading && !showAnalysisModal && (
+              <p className="text-xs text-center text-slate-500 dark:text-slate-400 mt-3">
+                🤖 AI đang phân tích hình ảnh...
+              </p>
+            )}
           </motion.section>
 
           {/* Map */}
@@ -167,7 +318,7 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
                   <h2 className="text-lg font-bold text-slate-900 dark:text-white">Hàng đợi Điều phối</h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Các đơn hàng cần xử lý hôm nay.</p>
                 </div>
-                <button 
+                <button
                   onClick={() => {
                     setSelectedOrder(null);
                     onNavigate(null);
@@ -192,7 +343,7 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
               ) : (
                 <>
                   {pendingOrders.slice(0, 2).map(order => (
-                    <div 
+                    <div
                       key={order.id}
                       onClick={() => {
                         setSelectedOrder(order);
@@ -202,9 +353,8 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
                     >
                       <div className="flex justify-between items-start mb-2">
                         <span className="font-bold text-slate-900 dark:text-white">{order.id}</span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide ${
-                          order.status === 'Đang Giao' ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400'
-                        }`}>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide ${order.status === 'Đang Giao' ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400' : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400'
+                          }`}>
                           {order.status}
                         </span>
                       </div>
@@ -232,6 +382,142 @@ export default function Dashboard({ onNavigate, onNavigateMap }: { onNavigate: (
           </motion.div>
         </motion.div>
       </main>
+
+      {/* Analysis Modal */}
+      {showAnalysisModal && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setShowAnalysisModal(false)}
+        >
+          <motion.div
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            exit={{ scale: 0.9, opacity: 0 }}
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex justify-between items-center">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
+                  <Brain className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-lg text-slate-900 dark:text-white">AI Phân Tích Đơn Hàng</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Kiểm tra thông tin trước khi tạo</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowAnalysisModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-6">
+              {/* AI Analysis */}
+              {aiAnalysis && (
+                <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-4 border border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Info size={18} className="text-blue-600 dark:text-blue-400" />
+                    <h4 className="font-semibold text-slate-900 dark:text-white">Phân Tích Chi Tiết</h4>
+                  </div>
+                  <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
+                    {aiAnalysis.analysis}
+                  </p>
+                </div>
+              )}
+
+              {/* Extracted Data Array */}
+              {extractedData && extractedData.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 mb-4">
+                    <ClipboardList size={20} className="text-green-600 dark:text-green-400" />
+                    <h4 className="font-semibold text-slate-900 dark:text-white">
+                      Đã trích xuất {extractedData.length} đơn hàng
+                    </h4>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {extractedData.map((order, idx) => (
+                      <div key={idx} className="bg-white dark:bg-slate-800 rounded-xl p-4 border border-slate-200 dark:border-slate-700 shadow-sm relative overflow-hidden transition-all hover:shadow-md">
+                        <div className="absolute top-0 right-0 bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400 px-3 py-1 text-xs font-bold rounded-bl-lg">#{idx + 1}</div>
+                        <div className="space-y-3 mt-2">
+                          <div className="flex items-start gap-2">
+                            <User size={16} className="text-slate-400 shrink-0 mt-0.5" />
+                            <div className="flex-1">
+                              <span className="font-semibold text-slate-900 dark:text-white block">{order.customer_name || 'Khách hàng'}</span>
+                              <span className="text-xs text-slate-500">{order.customer_phone || 'Không có số ĐT'}</span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-start gap-2">
+                            <MapPin size={16} className="text-slate-400 shrink-0 mt-0.5" />
+                            <span className="text-sm font-medium text-slate-700 dark:text-slate-300 line-clamp-2">{order.address || 'Chưa có địa chỉ'}</span>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-700">
+                            <div className="flex items-center gap-1.5">
+                              <Package size={14} className="text-slate-400" />
+                              <span className="text-xs font-medium text-slate-600 dark:text-slate-400 max-w-[120px] truncate">{order.order_type || 'Hàng hóa'}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <DollarSign size={14} className="text-green-600 dark:text-green-400" />
+                              <span className="font-bold text-green-600 dark:text-green-400 text-sm">
+                                {new Intl.NumberFormat('vi-VN').format(order.amount || 0)}đ
+                              </span>
+                            </div>
+                          </div>
+                          {order.notes && (
+                            <div className="pt-2">
+                              <p className="text-xs text-slate-500 italic line-clamp-1">Ghi chú: {order.notes}</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="sticky bottom-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-6 py-4 flex gap-3 justify-end">
+              <button
+                onClick={() => {
+                  setShowAnalysisModal(false);
+                  setAiAnalysis(null);
+                  setExtractedData(null);
+                  setTempImageData(null);
+                }}
+                disabled={isUploading}
+                className="px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                Hủy
+              </button>
+              <button
+                onClick={handleCreateOrderFromModal}
+                disabled={isUploading}
+                className="px-6 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
+              >
+                {isUploading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                    <span>Đang Tạo...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle size={18} />
+                    <span>Tạo {extractedData?.length || ''} Đơn Hàng</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
     </div>
   );
 }

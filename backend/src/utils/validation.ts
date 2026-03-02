@@ -2,6 +2,11 @@ import { body, param, ValidationChain } from 'express-validator';
 
 // Login validation
 export const loginValidation: ValidationChain[] = [
+  body('username')
+    .optional()
+    .isString()
+    .isLength({ min: 3, max: 50 })
+    .withMessage('Username must be between 3-50 characters'),
   body('phone')
     .optional()
     .isString()

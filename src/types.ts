@@ -18,6 +18,14 @@ export interface Order {
   fee: string;
   date: string;
   images: OrderImage[];
+  // Additional fields from backend
+  customer_name?: string;
+  customer_phone?: string;
+  pickup_address?: string;
+  delivery_address?: string;
+  code?: string;
+  totalAmount?: number;
+  deliveryFee?: number;
 }
 
 export interface AIAnalysisData {
@@ -52,7 +60,9 @@ export const INITIAL_ORDERS: Order[] = [
     type: 'Đồ điện tử (Dễ vỡ)', 
     fee: '35.000đ', 
     date: 'Hôm nay, 10:30 AM',
-    images: []
+    images: [],
+    customer_name: 'Trần Văn An',
+    customer_phone: '0901234567',
   },
   { 
     id: 'DH123457', 
@@ -66,7 +76,9 @@ export const INITIAL_ORDERS: Order[] = [
     type: 'Quần áo', 
     fee: '20.000đ', 
     date: 'Hôm nay, 09:15 AM',
-    images: []
+    images: [],
+    customer_name: 'Nguyễn Thị B',
+    customer_phone: '0987654321',
   },
   { 
     id: 'DH123458', 
@@ -83,6 +95,8 @@ export const INITIAL_ORDERS: Order[] = [
     images: [
       'https://lh3.googleusercontent.com/aida-public/AB6AXuA0fgJrrehnh-7mYMEEd3sp6oPOGz8XmZmvqy2cZg3AaSdfLN_X-_fBiveYAqCXdmmPvemghJRer6XNKTnHSF9RzJoP5oYCLECz6T7zU0onsUqFhpfel67ZnbJfpylgSUwdNP8zXIniQ6rBWUC2cWh8xN_RLAErIHws9OteHRkA1YfjYzKPtP-bOEBBDcaeeFlLcJas6bIocRGpQrdVotVqVTWNm7e7DZSc0LCT-pGWNO1uyT7Lm4vGIHk_txHZ9daGDoX_M7PZexs',
       'https://lh3.googleusercontent.com/aida-public/AB6AXuAVpENa-Wdo1xevCifTUgXoylEJ0MBkpDniD4m8JSCvlrNdn4cACwqSzwm7A9_zkpWT_6JinPXyl2epbcAb76qYeYX8X7ivBJ3e3M6RF1KJHjc7enY83JtSO1zilFK-sk8UqyBR3_pAGAIBMyilgeH_9BHov-l7wFk_9hPjLeoNm-JzgxRjarJJs-k4awMPilrUbkdRvKj_cv4YlB5JtNXoJ0fAIVQELU6gkVTMpU8jmOHWP0ODE0757HOVpg8CLkm60kXWnUS5-NE'
-    ]
+    ],
+    customer_name: 'Lê Văn C',
+    customer_phone: '0912345678',
   },
 ];

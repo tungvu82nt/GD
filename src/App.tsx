@@ -10,7 +10,8 @@ import DispatchList from './components/DispatchList';
 import MapView from './components/MapView';
 import Settings from './components/Settings';
 import Login from './components/Login';
-import { LayoutDashboard, Truck, Map as MapIcon, Settings as SettingsIcon } from 'lucide-react';
+import ImageUpload from './components/ImageUpload';
+import { LayoutDashboard, Truck, Map as MapIcon, Settings as SettingsIcon, Upload } from 'lucide-react';
 import { Order } from './types';
 import { AnimatePresence, motion } from 'motion/react';
 import { useOrderStore } from './store/useOrderStore';
@@ -18,23 +19,54 @@ import { useAuthStore } from './store/useAuthStore';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [currentTab, setCurrentTab] = useState<'dashboard' | 'dispatch' | 'map' | 'settings'>('dashboard');
+  const [currentTab, setCurrentTab] = useState<'dashboard' | 'dispatch' | 'map' | 'upload' | 'settings'>('dashboard');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+
+  // Check auth state on app load
+  useEffect(() => {
+    // Wait for zustand persist to restore state from IndexedDB
+    const checkAuthState = () => {
+      const { isAuthenticated: storedIsAuthenticated } = useAuthStore.getState();
+      console.log('Checking auth state on load:', storedIsAuthenticated);
+      setIsAuthenticated(storedIsAuthenticated);
+      setIsCheckingAuth(false);
+    };
+    
+    // Give zustand time to restore state
+    const timer = setTimeout(checkAuthState, 50);
+    
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      const { user } = useAuthStore.getState();
-      if (user) {
-        useOrderStore.getState().initializeSocket(user.id);
+    if (!isCheckingAuth) {
+      if (isAuthenticated) {
+        const { user } = useAuthStore.getState();
+        if (user) {
+          useOrderStore.getState().initializeSocket(user.id);
+        }
+      } else {
+        useOrderStore.getState().cleanupSocket();
       }
-    } else {
-      useOrderStore.getState().cleanupSocket();
     }
     
     return () => {
       useOrderStore.getState().cleanupSocket();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, isCheckingAuth]);
+
+  // Show loading state while checking auth
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-slate-600 dark:text-slate-400 font-medium">Đang kiểm tra đăng nhập...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return <Login onLogin={() => setIsAuthenticated(true)} />;
@@ -51,6 +83,7 @@ export default function App() {
       }} onNavigateMap={() => setCurrentTab('map')} />;
       case 'dispatch': return <DispatchList onNavigate={(order) => setSelectedOrderId(order.id)} />;
       case 'map': return <MapView onNavigate={(order) => setSelectedOrderId(order.id)} />;
+      case 'upload': return <ImageUpload />;
       case 'settings': return <Settings onLogout={() => setIsAuthenticated(false)} />;
     }
   };
@@ -85,6 +118,10 @@ export default function App() {
             <button onClick={() => setCurrentTab('map')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentTab === 'map' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
               <MapIcon size={24} />
               <span className="text-[10px] font-medium">Bản đồ</span>
+            </button>
+            <button onClick={() => setCurrentTab('upload')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentTab === 'upload' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
+              <Upload size={24} />
+              <span className="text-[10px] font-medium">Upload AI</span>
             </button>
             <button onClick={() => setCurrentTab('settings')} className={`flex flex-col items-center gap-1 p-2 transition-colors ${currentTab === 'settings' ? 'text-blue-600 dark:text-blue-400' : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>
               <SettingsIcon size={24} />

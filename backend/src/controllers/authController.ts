@@ -17,17 +17,28 @@ export const login = async (req: Request, res: Response) => {
       });
     }
 
-    const { phone, email, password } = req.body;
+    const { username, phone, email, password } = req.body;
 
-    // Find user by phone or email
-    const user = await prisma.user.findFirst({
-      where: phone ? { phone } : email ? { email } : undefined
-    });
+    // Find user by username, phone, or email
+    let user;
+    if (username) {
+      user = await prisma.user.findUnique({
+        where: { username }
+      });
+    } else if (phone) {
+      user = await prisma.user.findUnique({
+        where: { phone }
+      });
+    } else if (email) {
+      user = await prisma.user.findUnique({
+        where: { email: email.toLowerCase() }
+      });
+    }
 
     if (!user) {
       return res.status(401).json({
         error: 'Invalid credentials',
-        message: 'Phone number or password is incorrect'
+        message: 'Username or password is incorrect'
       });
     }
 
@@ -36,7 +47,7 @@ export const login = async (req: Request, res: Response) => {
     if (!isPasswordValid) {
       return res.status(401).json({
         error: 'Invalid credentials',
-        message: 'Phone number or password is incorrect'
+        message: 'Username or password is incorrect'
       });
     }
 
@@ -130,17 +141,22 @@ export const register = async (req: Request, res: Response) => {
       });
     }
 
-    const { name, phone, password, role = 'DRIVER' } = req.body;
+    const { name, username, phone, password, role = 'DRIVER' } = req.body;
 
-    // Check if user already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { phone }
+    // Check if user already exists by phone or username
+    const existingUser = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { phone },
+          username ? { username } : undefined
+        ]
+      }
     });
 
     if (existingUser) {
       return res.status(409).json({
         error: 'User already exists',
-        message: 'A user with this phone number already exists'
+        message: 'A user with this phone number or username already exists'
       });
     }
 
@@ -151,6 +167,7 @@ export const register = async (req: Request, res: Response) => {
     const user = await prisma.user.create({
       data: {
         name,
+        username: username || `user_${phone}`,
         phone,
         password_hash: passwordHash,
         role: role.toUpperCase(),
@@ -158,6 +175,7 @@ export const register = async (req: Request, res: Response) => {
       select: {
         id: true,
         name: true,
+        username: true,
         phone: true,
         role: true,
         created_at: true,

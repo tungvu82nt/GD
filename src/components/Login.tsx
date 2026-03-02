@@ -5,8 +5,8 @@ import { useAuthStore } from '../store/useAuthStore';
 
 export default function Login({ onLogin }: { onLogin: () => void }) {
   const [showPassword, setShowPassword] = useState(false);
-  const [identifier, setIdentifier] = useState('0987654321');
-  const [password, setPassword] = useState('password123');
+  const [username, setUsername] = useState('0123456789');
+  const [password, setPassword] = useState('admin123');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const { login } = useAuthStore();
@@ -17,14 +17,14 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
     setError('');
 
     try {
-      const isEmail = identifier.includes('@');
-      const credentials = {
-        [isEmail ? 'email' : 'phone']: identifier,
-        password,
-      };
+      // Gửi cả username lẫn phone để backend có thể tìm theo cả hai
+      const isPhone = /^[0-9]{9,15}$/.test(username.trim());
+      const credentials = isPhone
+        ? { phone: username.trim(), password }
+        : { username: username.trim(), password };
 
       const response = await authAPI.login(credentials);
-      
+
       if (response.success && response.data) {
         login(response.data.user, response.data.token);
         onLogin();
@@ -43,10 +43,10 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
         {/* Header / Decoration */}
         <div className="relative h-48 w-full bg-blue-600/5 dark:bg-blue-600/10 flex flex-col items-center justify-center p-6 overflow-hidden">
           <div className="absolute inset-0 opacity-10 dark:opacity-20" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%232563eb' fill-opacity='1'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")" }}></div>
-          
+
           <div className="absolute top-0 right-0 w-32 h-32 bg-blue-600/10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2"></div>
           <div className="absolute bottom-0 left-0 w-24 h-24 bg-blue-600/10 rounded-full blur-xl translate-y-1/2 -translate-x-1/2"></div>
-          
+
           <div className="z-10 bg-white dark:bg-slate-800 p-4 rounded-xl shadow-lg mb-2">
             <Truck className="text-blue-600 dark:text-blue-500" size={36} />
           </div>
@@ -56,27 +56,27 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
         {/* Login Form Section */}
         <div className="flex-1 flex flex-col px-6 py-8">
           <h1 className="text-slate-900 dark:text-slate-100 text-3xl font-bold mb-8 text-center">Đăng Nhập</h1>
-          
+
           {error && (
             <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
               <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
             </div>
           )}
-          
+
           <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
             {/* Username Field */}
             <div className="flex flex-col gap-2">
-              <label className="text-slate-900 dark:text-slate-200 text-sm font-medium">Số điện thoại hoặc Email</label>
+              <label className="text-slate-900 dark:text-slate-200 text-sm font-medium">Số điện thoại / Tên đăng nhập</label>
               <div className="relative group">
                 <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500">
                   <User size={20} />
                 </div>
-                <input 
-                  className="w-full pl-10 pr-4 h-12 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 focus:outline-none transition-all" 
-                  placeholder="Nhập số điện thoại hoặc email" 
+                <input
+                  className="w-full pl-10 pr-4 h-12 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 focus:outline-none transition-all"
+                  placeholder="Nhập số điện thoại hoặc tên đăng nhập"
                   type="text"
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
                   disabled={isLoading}
                 />
               </div>
@@ -91,16 +91,16 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
                 <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500">
                   <Lock size={20} />
                 </div>
-                <input 
-                  className="w-full pl-10 pr-10 h-12 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 focus:outline-none transition-all" 
-                  placeholder="Nhập mật khẩu" 
+                <input
+                  className="w-full pl-10 pr-10 h-12 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-blue-600 focus:border-blue-600 focus:outline-none transition-all"
+                  placeholder="Nhập mật khẩu"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isLoading}
                 />
-                <button 
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 transition-colors" 
+                <button
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-blue-600 transition-colors"
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
@@ -114,8 +114,8 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
             </div>
 
             {/* Submit Button */}
-            <button 
-              className="mt-4 w-full h-12 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold rounded-lg shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 active:scale-[0.98] disabled:cursor-not-allowed" 
+            <button
+              className="mt-4 w-full h-12 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold rounded-lg shadow-lg shadow-blue-600/30 transition-all flex items-center justify-center gap-2 active:scale-[0.98] disabled:cursor-not-allowed"
               type="submit"
               disabled={isLoading}
             >

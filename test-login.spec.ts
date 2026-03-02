@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Login Flow', () => {
-  test('should login successfully with phone and password', async ({ page }) => {
+  test('should login successfully with username and password', async ({ page }) => {
     // Capture console messages
     page.on('console', msg => {
       const type = msg.type();
@@ -28,23 +28,23 @@ test.describe('Login Flow', () => {
     });
     
     console.log('🔍 Navigating to login page...');
-    await page.goto('http://localhost:3001');
+    await page.goto('http://localhost:3000');
     
     // Take screenshot to debug
     await page.screenshot({ path: 'debug-login-page.png' });
     console.log('📸 Screenshot saved: debug-login-page.png');
     
-    // Wait for login page to load - check for phone input
+    // Wait for login page to load - check for username input
     console.log('🔍 Waiting for login form...');
-    const phoneInput = page.locator('input[placeholder*="phone"], input[placeholder*="Phone"], input[type="tel"], input:not([type="password"])').first();
+    const usernameInput = page.locator('input[placeholder*="Tên Đăng Nhập"], input[placeholder*="username"], input[type="text"]').first();
     
     try {
-      await phoneInput.waitFor({ state: 'visible', timeout: 5000 });
+      await usernameInput.waitFor({ state: 'visible', timeout: 5000 });
       console.log('✅ Login form found!');
       
-      // Enter phone number (admin account)
-      await phoneInput.fill('0909090909');
-      console.log('📱 Entered phone number: 0909090909');
+      // Enter username (admin account)
+      await usernameInput.fill('admin');
+      console.log('👤 Entered username: admin');
       
       // Enter password
       const passwordInput = page.locator('input[type="password"]');
@@ -68,7 +68,7 @@ test.describe('Login Flow', () => {
       console.log(`🌐 Current URL: ${currentUrl}`);
       
       // Check if we're still on login page
-      const isStillOnLogin = await phoneInput.isVisible().catch(() => false);
+      const isStillOnLogin = await usernameInput.isVisible().catch(() => false);
       if (isStillOnLogin) {
         console.log('❌ Still on login page - login failed!');
         console.log('🔍 Checking auth state...');
@@ -105,14 +105,14 @@ test.describe('Login Flow', () => {
   });
 
   test('should show error with invalid credentials', async ({ page }) => {
-    await page.goto('http://localhost:3001');
+    await page.goto('http://localhost:3000');
     
     // Wait for login form
-    const phoneInput = page.locator('input[placeholder*="phone"], input[placeholder*="Phone"], input[type="tel"], input:not([type="password"])').first();
-    await phoneInput.waitFor({ state: 'visible', timeout: 5000 });
+    const usernameInput = page.locator('input[placeholder*="Tên Đăng Nhập"], input[placeholder*="username"], input[type="text"]').first();
+    await usernameInput.waitFor({ state: 'visible', timeout: 5000 });
     
     // Enter invalid credentials
-    await phoneInput.fill('invalid');
+    await usernameInput.fill('invaliduser');
     const passwordInput = page.locator('input[type="password"]');
     await passwordInput.fill('wrongpassword');
     
@@ -124,7 +124,7 @@ test.describe('Login Flow', () => {
     await page.waitForTimeout(2000);
     
     // Check if we're still on login page (which means login failed as expected)
-    const isStillOnLogin = await phoneInput.isVisible().catch(() => false);
+    const isStillOnLogin = await usernameInput.isVisible().catch(() => false);
     if (isStillOnLogin) {
       console.log('✅ Invalid credentials test passed - still on login page!');
     } else {

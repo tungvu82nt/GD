@@ -38,6 +38,7 @@ model Order {
   type           String
   amount         Decimal     @db.Decimal(10, 2)
   fee            Decimal     @db.Decimal(10, 2)
+  note           String?
   status         OrderStatus @default(PENDING)
   driver_id      String?
   driver         User?       @relation(fields: [driver_id], references: [id])

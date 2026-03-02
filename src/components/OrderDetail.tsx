@@ -276,7 +276,7 @@ export default function OrderDetail({ orderId, onBack }: { orderId: string, onBa
               {order.status === 'Đang Giao' && <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-400 animate-pulse"></span>}
               {order.status}
             </span>
-            <span className="text-xs text-slate-500 dark:text-slate-400">Cập nhật: {order.date.split(', ')[1]}</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">Cập nhật: {order.date ? order.date.split(', ')[1] : 'Chưa cập nhật'}</span>
           </div>
 
           {/* Map & Customer Card */}

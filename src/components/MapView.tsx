@@ -94,7 +94,12 @@ export default function MapView({ onNavigate }: { onNavigate: (order: Order) => 
           setMapCenter([latitude, longitude]);
         },
         (error) => {
-          console.error("Error getting location:", error);
+          // Tránh spam log màu đỏ khi User từ chối Location (lỗi Code 1)
+          if (error.code === error.PERMISSION_DENIED) {
+            console.warn("Người dùng đã từ chối cập nhật Vị trí. Giữ nguyên toạ độ mặc định (TPHCM).");
+          } else {
+            console.warn("Không thể lấy toạ độ hiện tại:", error.message);
+          }
         },
         { enableHighAccuracy: true }
       );
@@ -115,9 +120,9 @@ export default function MapView({ onNavigate }: { onNavigate: (order: Order) => 
           <div className="bg-slate-100 dark:bg-slate-800 p-2 rounded-xl text-slate-500 dark:text-slate-400">
             <Search size={20} />
           </div>
-          <input 
-            type="text" 
-            placeholder="Tìm kiếm địa điểm, đơn hàng..." 
+          <input
+            type="text"
+            placeholder="Tìm kiếm địa điểm, đơn hàng..."
             className="flex-1 bg-transparent border-none outline-none text-sm font-medium text-slate-700 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500"
           />
           <div className="bg-blue-50 dark:bg-blue-900/30 p-2 rounded-xl text-blue-600 dark:text-blue-400">
@@ -128,9 +133,9 @@ export default function MapView({ onNavigate }: { onNavigate: (order: Order) => 
 
       {/* Map Container */}
       <div className={`flex-1 w-full h-full relative z-0 ${isDarkMode ? 'brightness-75 contrast-125 invert hue-rotate-180' : ''}`}>
-        <MapContainer 
-          center={mapCenter} 
-          zoom={13} 
+        <MapContainer
+          center={mapCenter}
+          zoom={13}
           style={{ height: '100%', width: '100%' }}
           zoomControl={false}
         >
@@ -138,7 +143,7 @@ export default function MapView({ onNavigate }: { onNavigate: (order: Order) => 
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          
+
           {userLocation && (
             <Marker position={userLocation} icon={userLocationIcon} zIndexOffset={1000}>
               <Popup>Vị trí của bạn</Popup>
@@ -146,8 +151,8 @@ export default function MapView({ onNavigate }: { onNavigate: (order: Order) => 
           )}
 
           {orders.map(order => (
-            <Marker 
-              key={order.id} 
+            <Marker
+              key={order.id}
               position={[order.lat, order.lng]}
               icon={createCustomIcon(order.status)}
             >
@@ -155,14 +160,13 @@ export default function MapView({ onNavigate }: { onNavigate: (order: Order) => 
                 <div className="p-1 min-w-[150px]">
                   <h3 className="font-bold text-sm mb-1 text-slate-900">{order.id}</h3>
                   <p className="text-xs text-slate-600 mb-2">{order.customer}</p>
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide inline-block mb-2 ${
-                    order.status === 'Đang Giao' ? 'bg-blue-100 text-blue-700' :
-                    order.status === 'Chờ Lấy Hàng' ? 'bg-amber-100 text-amber-700' :
-                    'bg-green-100 text-green-700'
-                  }`}>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wide inline-block mb-2 ${order.status === 'Đang Giao' ? 'bg-blue-100 text-blue-700' :
+                      order.status === 'Chờ Lấy Hàng' ? 'bg-amber-100 text-amber-700' :
+                        'bg-green-100 text-green-700'
+                    }`}>
                     {order.status}
                   </span>
-                  <button 
+                  <button
                     onClick={() => onNavigate(order)}
                     className="w-full bg-blue-600 text-white text-xs py-1.5 rounded hover:bg-blue-700 transition-colors"
                   >
@@ -181,7 +185,7 @@ export default function MapView({ onNavigate }: { onNavigate: (order: Order) => 
         <button className="bg-white dark:bg-slate-800 p-3 rounded-full shadow-lg border border-slate-100 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
           <Navigation size={24} />
         </button>
-        <button 
+        <button
           onClick={handleLocateMe}
           className="bg-blue-600 dark:bg-blue-500 p-3 rounded-full shadow-lg shadow-blue-600/30 text-white hover:bg-blue-700 dark:hover:bg-blue-600 transition-colors"
         >

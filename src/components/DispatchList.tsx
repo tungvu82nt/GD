@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Filter, MapPin, Package, ChevronRight } from 'lucide-react';
+import { Search, Filter, MapPin, Package, ChevronRight, User, Phone, MapPin as MapPinIcon, DollarSign } from 'lucide-react';
 import { Order } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOrderStore } from '../store/useOrderStore';
@@ -29,8 +29,9 @@ export default function DispatchList({ onNavigate }: { onNavigate: (order: Order
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
       const matchesTab = activeTab === 'Tất cả' || order.status === activeTab;
+      const customerName = order.customer || order.customer_name || 'Khách hàng';
       const matchesSearch = order.id.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                            order.customer.toLowerCase().includes(searchQuery.toLowerCase());
+                            customerName.toLowerCase().includes(searchQuery.toLowerCase());
       return matchesTab && matchesSearch;
     });
   }, [orders, activeTab, searchQuery]);
@@ -85,12 +86,33 @@ export default function DispatchList({ onNavigate }: { onNavigate: (order: Order
       </header>
 
       {/* List */}
-      <main className="flex-1 overflow-y-auto p-4">
+      <main className="flex-1 overflow-y-auto p-0">
+        {/* Table Header */}
+        <div className="grid grid-cols-12 gap-4 px-4 py-3 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10 text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wide">
+          <div className="col-span-3 flex items-center gap-2">
+            <User size={16} />
+            <span>Họ tên</span>
+          </div>
+          <div className="col-span-2 flex items-center gap-2">
+            <Phone size={16} />
+            <span>SDT</span>
+          </div>
+          <div className="col-span-5 flex items-center gap-2">
+            <MapPinIcon size={16} />
+            <span>Địa chỉ</span>
+          </div>
+          <div className="col-span-2 flex items-center gap-2 justify-end">
+            <DollarSign size={16} />
+            <span>Giá</span>
+          </div>
+        </div>
+
+        {/* Table Body */}
         <motion.div 
           variants={containerVariants}
           initial="hidden"
           animate="show"
-          className="space-y-3"
+          className="divide-y divide-slate-100 dark:divide-slate-800"
         >
           <AnimatePresence mode="popLayout">
             {filteredOrders.map(order => (
@@ -102,37 +124,36 @@ export default function DispatchList({ onNavigate }: { onNavigate: (order: Order
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.2 } }}
                 onClick={() => onNavigate(order)}
-                className="bg-white dark:bg-slate-900 rounded-xl p-4 shadow-sm border border-slate-100 dark:border-slate-800 cursor-pointer hover:border-blue-300 dark:hover:border-blue-500 transition-colors group"
+                className="grid grid-cols-12 gap-4 px-4 py-4 bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer transition-colors group"
               >
-                <div className="flex justify-between items-start mb-3">
-                  <div>
-                    <span className="font-bold text-slate-900 dark:text-white">{order.id}</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{order.date}</p>
+                {/* Họ tên */}
+                <div className="col-span-3 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-cyan-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+                    {(order.customer || order.customer_name || 'K').charAt(0).toUpperCase()}
                   </div>
-                  <span className={`text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wide ${
-                    order.status === 'Đang Giao' ? 'bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400' :
-                    order.status === 'Chờ Lấy Hàng' ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400' :
-                    'bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-400'
-                  }`}>
-                    {order.status}
-                  </span>
-                </div>
-                
-                <div className="space-y-2 mb-3">
-                  <div className="flex items-start gap-2">
-                    <MapPin size={16} className="text-slate-400 dark:text-slate-500 mt-0.5 shrink-0" />
-                    <span className="text-sm text-slate-700 dark:text-slate-300 line-clamp-1">{order.address}</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <Package size={16} className="text-slate-400 dark:text-slate-500 mt-0.5 shrink-0" />
-                    <span className="text-sm text-slate-700 dark:text-slate-300">{order.customer} • {order.type}</span>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 dark:text-white truncate">{order.customer || order.customer_name || 'Khách hàng'}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{order.type}</p>
                   </div>
                 </div>
 
-                <div className="flex justify-between items-center pt-3 border-t border-slate-100 dark:border-slate-800">
-                  <span className="font-bold text-blue-600 dark:text-blue-400">{order.amount}</span>
-                  <div className="flex items-center text-blue-600 dark:text-blue-400 text-sm font-medium group-hover:translate-x-1 transition-transform">
-                    Chi tiết <ChevronRight size={16} />
+                {/* SDT */}
+                <div className="col-span-2 flex items-center">
+                  <Phone size={16} className="text-slate-400 dark:text-slate-500 mr-2 flex-shrink-0" />
+                  <span className="text-sm text-slate-700 dark:text-slate-300 font-mono">{order.phone || order.customer_phone || 'Chưa có'}</span>
+                </div>
+
+                {/* Địa chỉ */}
+                <div className="col-span-5 flex items-start gap-2">
+                  <MapPinIcon size={16} className="text-slate-400 dark:text-slate-500 mt-0.5 flex-shrink-0" />
+                  <span className="text-sm text-slate-700 dark:text-slate-300 line-clamp-2">{order.address || order.delivery_address || 'Chưa có'}</span>
+                </div>
+
+                {/* Giá */}
+                <div className="col-span-2 flex items-center justify-end">
+                  <div className="text-right">
+                    <p className="font-bold text-lg text-blue-600 dark:text-blue-400">{order.amount || '0đ'}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Phí: {order.fee || order.deliveryFee || '0đ'}</p>
                   </div>
                 </div>
               </motion.div>

@@ -25,17 +25,19 @@ async function seed() {
     const driver = await prisma.user.create({
       data: {
         name: 'Nguyễn Văn A',
+        username: 'driver',
         phone: '0987654321',
         password_hash: driverPassword,
         role: 'DRIVER',
-        current_lat: 21.0285,
-        current_lng: 105.8542,
+        current_lat: 10.8231,
+        current_lng: 106.6297,
       },
     });
 
     const admin = await prisma.user.create({
       data: {
         name: 'Admin User',
+        username: 'admin',
         phone: '0123456789',
         password_hash: adminPassword,
         role: 'ADMIN',
@@ -43,8 +45,8 @@ async function seed() {
     });
 
     console.log('👤 Created sample users');
-    console.log(`  Driver: ${driver.phone} / password123`);
-    console.log(`  Admin:  ${admin.phone} / admin123`);
+    console.log(`  Driver: phone=0987654321 or username=driver / password123`);
+    console.log(`  Admin:  phone=0123456789 or username=admin  / admin123`);
 
     // Create sample orders
     const orders = await Promise.all([

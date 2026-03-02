@@ -12,6 +12,7 @@ import { errorHandler, notFoundHandler } from '@/middleware/errorHandler';
 import authRoutes from '@/routes/auth';
 import orderRoutes from '@/routes/orders';
 import imageRoutes from '@/routes/images';
+import aiOrderRoutes from '@/routes/ai-orders';
 
 // Load environment variables
 dotenv.config();
@@ -20,7 +21,7 @@ const app = express();
 const server = createServer(app);
 const io = new SocketIOServer(server, {
   cors: {
-    origin: process.env.FRONTEND_URL || "http://localhost:3000",
+    origin: true,
     methods: ["GET", "POST"],
     credentials: true,
   },
@@ -53,10 +54,10 @@ app.use(compression());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
 app.use(cors({
-  origin: process.env.FRONTEND_URL || "http://localhost:3000",
+  origin: true, // Allow any origin, useful for ngrok tunnels in dev
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-requested-with'],
 }));
 
 app.use(express.json({ limit: '10mb' }));
@@ -77,6 +78,7 @@ app.get('/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api', imageRoutes); // Mount images routes directly to /api for cleaner URLs
+app.use('/api/ai-orders', aiOrderRoutes); // AI-powered order creation from images
 
 // 404 handler
 app.use(notFoundHandler);
